@@ -98,3 +98,5 @@
 - 2026-11-21T03:23:34.766Z · exports.snapshot.json · 0.10.2 心里话：新增 diary/self.js 与 routes/self.js 模块、diary.js 门面新增 self 系列 12 个导出、paths 新增 diarySelf*/diarySelfMonthPath；摘录触发消息去掉现实情境背景与语气行（搬到心里话），行为 golden 有意变更
 
 - 2026-11-21T03:23:34.910Z · behavior-golden.json · 0.10.2 心里话：新增 diary/self.js 与 routes/self.js 模块、diary.js 门面新增 self 系列 12 个导出、paths 新增 diarySelf*/diarySelfMonthPath；摘录触发消息去掉现实情境背景与语气行（搬到心里话），行为 golden 有意变更
+
+- 2026-12-14T05:21:55.719Z · exports.snapshot.json · 0.10.7：defuseTemplate 从 persona.js 搬到 core/prompt-guard.js，并新增 hardenSystemPrompt（段落注册口统一降级 {{变量}}，修「整轮失败」）。persona 仍 re-export，导出集合不变；prompt-guard 多两个导出。

@@ -106,12 +106,16 @@ const call = async (method, path, body, withToken = true) => {
 
 // ---------------------------------------------------------------------------
 console.log('\n① 正常全链路：HTTP → 规则化兜底 → 一篇摘录落盘（不调模型）')
-const date = '2026-11-05'
+// 2026-12-14 修：日期原来写死 '2026-11-05'，而 /diary/list 只回最近 N 天 ——
+// 过了 30 天这条用例自己就红了（测试随时间腐烂，不是代码坏了）。
+// 改成「相对今天」，永远落在窗口里。
+const date = diary.todayKey(Date.now())
+const dayStart = new Date(new Date().toDateString()).getTime()
 // 造一段当天的对话流水：兜底就是从这里提取「谁说了什么」
 mkdirSync(join(HOME, 'agents', 'diary', 'conversations'), { recursive: true })
 writeFileSync(paths.diaryJsonlPath(date), [
-  JSON.stringify({ t: new Date(2026, 10, 5, 10, 0, 0).getTime(), role: 'user', text: '今天把日记改成摘录了。后面还有话' }),
-  JSON.stringify({ t: new Date(2026, 10, 5, 10, 5, 0).getTime(), role: 'assistant', text: '好，我记下来。' })
+  JSON.stringify({ t: dayStart + 10 * 3600_000, role: 'user', text: '今天把日记改成摘录了。后面还有话' }),
+  JSON.stringify({ t: dayStart + 10 * 3600_000 + 5 * 60_000, role: 'assistant', text: '好，我记下来。' })
 ].join('\n') + '\n', 'utf8')
 
 const normal = await call('POST', '/diary', { date, note: '手动触发的备注' })

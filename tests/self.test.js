@@ -227,17 +227,21 @@ function fakeRes() {
 }
 
 {
-  writeSelfEntry('2026-11-20', '十一月的第一天心里话')
-  writeSelfEntry('2026-11-19', '十一月的第二天心里话')
+  // 2026-12-14 修：/self/list 的窗口是按**真实今天**算的，原来这里写死 11-19/11-20，
+  // 过了 14 天用例自己就红了（测试随时间腐烂）。改成相对今天。
+  const realToday = diary.todayKey(Date.now())
+  const realYesterday = diary.yesterdayKey(Date.now())
+  writeSelfEntry(realToday, '今天的心底话')
+  writeSelfEntry(realYesterday, '昨天的心底话')
   const res = fakeRes()
   await handleGetSelfList(null, {}, res, new URLSearchParams('days=14'), '/self/list')
   const payload = JSON.parse(res.result.body)
   eq(res.result.status, 200, 'GET /self/list → 200')
   ok(payload.ok === true, 'ok=true')
-  const row20 = payload.list.find((row) => row.date === '2026-11-20')
-  const row19 = payload.list.find((row) => row.date === '2026-11-19')
-  ok(row20 && row20.hasText && row20.text.includes('第一天心里话'), '2026-11-20 读得出来')
-  ok(row19 && row19.hasText && row19.text.includes('第二天心里话'), '2026-11-19 读得出来')
+  const rowToday = payload.list.find((row) => row.date === realToday)
+  const rowYesterday = payload.list.find((row) => row.date === realYesterday)
+  ok(rowToday && rowToday.hasText && rowToday.text.includes('今天的心底话'), '今天那条读得出来')
+  ok(rowYesterday && rowYesterday.hasText && rowYesterday.text.includes('昨天的心底话'), '昨天那条读得出来')
 
   // 手动改：插件写盘
   const saveRes = fakeRes()

@@ -75,6 +75,8 @@
     "BOUNDARY_TAG",
     "DATA_BOUNDARY_POLICY",
     "PERSONA_GUARD",
+    "defuseTemplate",
+    "hardenSystemPrompt",
     "neutralizeUntrusted",
     "randomNonceForTest",
     "wrapUntrusted"

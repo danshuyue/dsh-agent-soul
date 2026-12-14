@@ -184,12 +184,62 @@ console.log('\n⑫ 快照里没有消息类事件时不能判失败（否则刚�
   eq(r.ok, null, '4 条非消息事件 → 未判定，不是失败')
   eq(r.checks.some((c) => c.name === '事件正文可解析' && !c.ok), false, '没有开出假红灯')
 
-  // 但样本够大却一条消息类事件都没有 → 那就是 type 改名了，必须报
-  const many = []
-  for (let i = 0; i < 12; i += 1) many.push({ type: 'runtime/context', seq: i + 1, data: {} })
-  const r2 = host.probeHost(agentWith(many))
-  eq(r2.ok, false, '12 条都没有消息类事件 → 判失败')
-  ok(r2.checks.some((c) => c.name === '消息事件存在' && !c.ok), '点名「消息事件存在」')
+  // 2026-12-14（DSH 0.3.0）：**事件条数不是判据**。
+  // 0.3.0 的会话开头会先落 command/run · permission/preset · sandbox/mode ·
+  // approval/policy 那一串（改审批策略就是一条命令），第一个 user/message
+  // 出现在第 15 条 —— 老判据「≥10 就报」于是每开一个新会话都亮红灯，
+  // 而记忆提取一直是好的。还没跑完回合 = 判不了。
+  const startup = []
+  for (let i = 0; i < 12; i += 1) startup.push({ type: 'runtime/context', seq: i + 1, data: {} })
+  const r2 = host.probeHost(agentWith(startup))
+  eq(r2.ok, null, '12 条非消息事件、回合还没跑完 → 未判定，不是失败')
+
+  // 真正的判据：回合已经跑完（turn/end 或 step/end）却一条 /message 都没有，
+  // 那才是 type 改名了 —— 这种必须报，否则 C7 的漏报回来了。
+  const ranWithoutMessages = [
+    ...startup,
+    { type: 'turn/start', seq: 13, data: {} },
+    { type: 'tool/call', seq: 14, data: {} },
+    { type: 'turn/end', seq: 15, data: {} }
+  ]
+  const r3 = host.probeHost(agentWith(ranWithoutMessages))
+  eq(r3.ok, false, '回合跑完了却没有消息事件 → 判失败')
+  ok(r3.checks.some((c) => c.name === '消息事件存在' && !c.ok), '点名「消息事件存在」')
+}
+
+console.log('\n⑬ 会话开头改过权限/审批策略，不许因此亮「真人消息可识别」红灯')
+{
+  // 0.3.0 的真实形状：`/permission danger-full-access` 会在 turn 之前落
+  // command/run（也带 source.kind=user）+ permission/preset + sandbox/mode + approval/policy。
+  // 以前 humanLike 只数 source.kind=user，于是这条命令被当成「认不出来的真人消息」，
+  // 每开一个动过权限的新会话就假红灯一次。
+  const startup = [
+    { type: 'session', seq: 1, data: {} },
+    { type: 'permission/preset', seq: 2, data: {} },
+    { type: 'sandbox/mode', seq: 3, data: {} },
+    { type: 'approval/policy', seq: 4, data: {} },
+    { type: 'command/run', seq: 5, data: { source: { kind: 'user' }, name: 'permission' } },
+    { type: 'command/done', seq: 6, data: {} },
+    { type: 'agent/inbox/spliced', seq: 7, data: {} },
+    { type: 'turn/start', seq: 8, data: {} },
+    { type: 'step/start', seq: 9, data: {} },
+    { type: 'system/message', seq: 10, data: { content: [{ type: 'text', text: '系统提示' }] } },
+    {
+      type: 'user/message',
+      seq: 11,
+      data: { content: [{ type: 'text', text: '真人说的话' }], source: { kind: 'user' } }
+    }
+  ]
+  const r = host.probeHost(agentWith(startup), {
+    classify: (event) => String(event?.type ?? '') === 'user/message'
+  })
+  eq(r.ok, true, '命令事件 + 真人消息 → 通过')
+  ok(r.checks.some((c) => c.name === '真人消息可识别' && c.ok), '这条检查真的跑了，且判绿')
+
+  // 但真人消息真的认不出来时，照样必须报 —— 判据放宽不等于放过漏报
+  const r2 = host.probeHost(agentWith(startup), { classify: () => false })
+  eq(r2.ok, false, '真人消息认不出来 → 失败')
+  ok(r2.checks.some((c) => c.name === '真人消息可识别' && !c.ok), '点名「真人消息可识别」')
 }
 
 console.log(`\n结果：${pass} 过 / ${fail} 败`)

@@ -100,3 +100,9 @@
 - 2026-11-21T03:23:34.910Z · behavior-golden.json · 0.10.2 心里话：新增 diary/self.js 与 routes/self.js 模块、diary.js 门面新增 self 系列 12 个导出、paths 新增 diarySelf*/diarySelfMonthPath；摘录触发消息去掉现实情境背景与语气行（搬到心里话），行为 golden 有意变更
 
 - 2026-12-14T05:21:55.719Z · exports.snapshot.json · 0.10.7：defuseTemplate 从 persona.js 搬到 core/prompt-guard.js，并新增 hardenSystemPrompt（段落注册口统一降级 {{变量}}，修「整轮失败」）。persona 仍 re-export，导出集合不变；prompt-guard 多两个导出。
+
+- 2026-12-16T05:34:43.314Z · exports.snapshot.json · context injection rectification (2026-12-16): new exports recentInjectBySession, recentFingerprint/shouldInjectRecent/markRecentInjected, selectPurposeGoals; no existing exports removed or renamed
+
+- 2026-12-16T11:49:16.620Z · exports.snapshot.json · 2026-12-16 soul 工具与提示词会话门控：新增 host/session-gate.js 模块及测试钩子导出，并补 agents 依赖
+
+- 2026-12-16T12:00:22.302Z · exports.snapshot.json · 2026-12-16 soul 会话门控改为配置项 gateSessionId（默认空=所有会话），移除硬编码 session id 与测试钩子，新增 refreshSoulToolGate 导出

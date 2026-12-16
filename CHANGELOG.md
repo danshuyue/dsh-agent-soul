@@ -7,6 +7,47 @@
 
 ---
 
+## 0.11.0 · 2026-12-16
+
+### 变更 · 上下文注入整改（P1–P6）
+
+**预算重新分配**：
+
+- `injectMaxChars` 默认 3200 → **2000**；固定区、相关区、回填都受这一条硬预算约束，不再按「固定区最多 2 倍」超出。
+- `memoryRecallTopK` 默认 3 → **5**，相关区每行默认 48 → **64** 字（`memoryRelatedLineMax`）。
+- 新增 `memoryFixedMaxChars`（默认 1400）、`memoryBackfillMaxChars`（默认 300）。固定区超出时按原有优先级裁剪并提示「还有 N 条这轮没放下」；相关区预留空间，不再被固定区挤没。
+- 回填达到上限即停，优先保证固定区与相关区。
+
+**人格搬进 system prompt**：
+
+- `soul:persona` 从 `systemPrompt.context()` 改为 `systemPrompt.section()`，`interpolate:false`，只按文件指纹重算，文本逐字节稳定，进入 system 前缀缓存。
+- `hardenSystemPrompt()` 同时包装 `context()` 与 `section()`；section 一律强制 `interpolate:false` 并继续做 `{{变量}}` 降级。
+- 旧宿主没有 `section()` 时退回 `context()` 并留日志，不静默丢段。
+- 装配证词同时检查 contexts 与 sections，人格搬到 section 后不再误报「人格缺席」。
+
+**「最近」注入时机**：
+
+- 不再只在会话首轮注入：首轮照旧；之后仅在距上次注入 ≥ `memoryRecentGapMinutes`（默认 30 分钟）**且**今天流水/心里话指纹变化时，下一轮再注入一次。
+- 新增独立预算 `memoryRecentInjectMaxChars`（默认 600），不挤占 `injectMaxChars` 主预算；`memoryRecentGapMinutes=0` 恢复旧行为（仅首轮）。
+
+**数据质量**：
+
+- `renderRecalledBlock()` 保留卡片来源，项目卡条目带 `（这个工作区）` 后缀；不再把项目进展混进「关于你的事」。
+- `trace`（只剩印象）记录不再进入兜底回填，只在相关命中时出现。
+- 目的段默认最多 2 条、200 字；与当前记忆卡文本重复的目标、`source=memory` 的长期约定不再注入；`markServed/settleServed` 副作用保留，并按实际选中的目标结算。
+
+**测试**：新增 `tests/context-injection-rectify.test.js`（47 条断言）；全量 95 个测试文件 0 失败，lint 0 问题；导出快照已按理由更新。
+
+**说明**：P3 不改宿主快照比对单位（仍是整段），真正降本来自人格搬 section、正文压短、目的段稳定；P7 缓存/粘性按整改书建议先度量、未删。P5 的历史数据迁移未执行（需确认后另行处理）。
+
+### 新增 · 按会话限定 soul 工具与提示词
+
+- 新增配置项 `gateSessionId`（默认空）：空 = 所有会话都启用，保持旧行为；填某个会话 id 后，只有那个会话能看到 `soul_*` 工具和 soul 提示词段，其它会话不注入且跳过段落的副作用（不跑记忆维护/采集/心情判断）。
+- `soul_*` 工具通过 `agent.ctx.tools.restrict({ deny })` 隐藏；已有 agent 与之后创建/恢复的 agent 都会检查，设置页保存配置后立即刷新。
+- 新增 `lib/host/session-gate.js` 与 `tests/session-gate.test.js`；依赖列表补 `agents` 服务。
+
+---
+
 ## 0.10.8 · 2026-12-14
 
 ### 修复 · DSH 0.3.0 上「宿主形状自检」天天假红灯

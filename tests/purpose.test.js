@@ -167,8 +167,10 @@ console.log('渲染：')
   ok(out.includes('【你心里惦记的事】'), '有标题')
   ok(out.includes('答应过的'), '标出了目标类型')
   ok(out.includes('补历史功能补完'), '内容在')
-  ok(!out.includes('第四条不该出现'), '只渲染前 3 条（控制每轮成本）')
-  ok(out.length <= 320, `长度可控（${out.length} 字）`)
+  ok(out.includes('搞明白 USART 为什么卡住'), '第二条目标也在')
+  ok(!out.includes('试试 Rust 写嵌入式'), '只渲染前 2 条（2026-12-16 整改：3 → 2）')
+  ok(!out.includes('第四条不该出现'), '超出上限的目标不出现')
+  ok(out.length <= 200, `长度可控（${out.length} 字，上限 200）`)
   ok(out.includes('不需要每轮都提'), '明确告诉模型别每轮都提（防复读）')
 
   state.drives = { curiosity: 0.9, care: 0.2, share: 0.2, mastery: 0.2 }

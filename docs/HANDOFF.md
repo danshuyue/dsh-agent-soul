@@ -93,10 +93,11 @@ lib/http/                设置页 API：server（路由分发/鉴权）routes/*
 lib/client/*.js          设置页前端片段 → 由 tools/build-client.mjs 拼成 lib/client.js
 ```
 
-**注入顺序**（`ctx.systemPrompt.context({order})`，改顺序会影响提示词结构）：
+**注入顺序**（改顺序会影响提示词结构）：
 
 ```
-230 心情 / 240 目的 / 245 笔记 / 250 记忆 / 260 人格 / 270 数据边界
+system prompt section：260 人格（interpolate:false）
+runtime context：270 数据边界 / 250 记忆 / 245 笔记 / 240 目的 / 230 心情
 ```
 
 ---

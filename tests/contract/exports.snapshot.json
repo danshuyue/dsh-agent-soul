@@ -337,10 +337,13 @@
     "apply"
   ],
   "host/runtime/inject.js": [
+    "markRecentInjected",
     "recallForTurn",
+    "recentFingerprint",
     "registerToneForTurn",
     "renderEchoSection",
-    "renderRecentSection"
+    "renderRecentSection",
+    "shouldInjectRecent"
   ],
   "host/runtime/refine.js": [
     "ingestRaw",
@@ -378,6 +381,7 @@
   "host/runtime/state.js": [
     "maintainClock",
     "recallSeenBySession",
+    "recentInjectBySession",
     "stickyRecallBySession",
     "turnCursorBySession"
   ],
@@ -392,6 +396,13 @@
     "memoPerStep",
     "noteStickyReuse",
     "stickyStateFor"
+  ],
+  "host/session-gate.js": [
+    "SOUL_TOOL_NAMES",
+    "gateSoulSystemPrompt",
+    "installSoulToolGate",
+    "isSoulSessionContext",
+    "refreshSoulToolGate"
   ],
   "http/constants.js": [
     "API_PREFIX",
@@ -812,6 +823,7 @@
     "openGoals",
     "renderPurpose",
     "satisfyDrives",
+    "selectPurposeGoals",
     "settleServed",
     "sharesPhrase",
     "summarize"

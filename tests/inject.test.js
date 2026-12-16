@@ -2,7 +2,7 @@
  * 注入改造测试（P1，2026-10-30）：node tests/inject.test.js
  *
  * 守四件事：
- *   ① 配置：memoryRecall 默认开、topK 默认 3（2026-10-30：6 → 3）、注入预算默认 3200，且默认值只有一处；
+ *   ① 配置：memoryRecall 默认开、topK 默认 5、注入预算默认 2000，且默认值只有一处；
  *   ② 中文 bigram 召回：整句切词召回不到的「蓝桥杯嵌入式」，改完能召回；
  *   ③ 排序：清晰度低但命中的琐事，不能翻到持久事实前面；
  *   ④ 开关等价性：memoryRecall:false 的输出与旧路径（renderMemoryBlock）逐字节一致，
@@ -57,8 +57,13 @@ console.log('配置默认值（2026-10-30）：')
 {
   const cfg = normalizeConfig({})
   eq(cfg.memoryRecall, true, 'memoryRecall 默认开')
-  eq(cfg.memoryRecallTopK, 3, 'memoryRecallTopK 默认 3（2026-10-30：6 → 3）')
-  eq(cfg.injectMaxChars, 3200, '注入预算默认 3200')
+  eq(cfg.memoryRecallTopK, 5, 'memoryRecallTopK 默认 5（2026-12-16 整改：3 → 5）')
+  eq(cfg.injectMaxChars, 2000, '注入预算默认 2000（2026-12-16 整改：3200 → 2000）')
+  eq(cfg.memoryRelatedLineMax, 64, '相关区每行默认 64 字')
+  eq(cfg.memoryFixedMaxChars, 1400, '固定区默认预算 1400 字')
+  eq(cfg.memoryBackfillMaxChars, 300, '回填默认预算 300 字')
+  eq(cfg.memoryRecentGapMinutes, 30, '「最近」再注入间隔默认 30 分钟')
+  eq(cfg.memoryRecentInjectMaxChars, 600, '「最近」独立预算默认 600 字')
   eq(normalizeConfig({ memoryRecall: false }).memoryRecall, false, 'memoryRecall 能关')
   eq(normalizeConfig({ memoryRecall: 'yes' }).memoryRecall, false, '非 true 的布尔值一律归 false（不吃字符串）')
   eq(normalizeConfig({ memoryRecallTopK: 0 }).memoryRecallTopK, 1, 'topK 下限 1')
@@ -166,7 +171,7 @@ console.log('注入两段 + 开关等价性（2026-10-30）：')
   eq(store.renderMemoryBlockRecalled(cwd, onCfg, '   '), store.renderMemoryBlock(cwd, onCfg), 'query 只有空白也退回整卡')
 }
 
-console.log('固定区不参与预算裁剪（2026-10-30）：')
+console.log('固定区在硬预算内裁剪并留下可见提示（2026-12-16 整改）：')
 {
   const cwd = join(sandbox, 'proj-tiny')
   const longInitial = `我们的开始：${'第一次聊天'.repeat(30)}`
@@ -178,11 +183,10 @@ console.log('固定区不参与预算裁剪（2026-10-30）：')
     { text: '树树想打蓝桥杯嵌入式赛道', importance: 40, kind: 'preference' }
   ]))
 
-  // 预算压到下限 400：固定区两条加起来已经超了，也必须完整保留
+  // 预算压到下限 400：固定区超出时按固定区预算裁剪，总长仍不超过硬预算
   const tiny = store.renderMemoryBlockRecalled(cwd, normalizeConfig({ injectMaxChars: 400 }), '蓝桥杯')
-  ok(tiny.includes(longInitial), '预算再小，「我们的开始」也完整保留')
-  ok(tiny.includes(longPinned), '预算再小，「永远不会忘的」也完整保留')
-  ok(tiny.length > 400, `固定区超预算时宁可超出（实际 ${tiny.length} 字）`)
+  ok(tiny.length <= 400, `总长不超过 injectMaxChars（实际 ${tiny.length} / 400）`)
+  ok(tiny.includes('这轮没放下'), '固定区被裁时留下「还有 N 条这轮没放下」提示')
 }
 
 console.log('兜底回填：预算用满但不超（2026-10-30）：')
@@ -201,7 +205,9 @@ console.log('兜底回填：预算用满但不超（2026-10-30）：')
   // 末尾那句「觉得该记住的…」和旧路径一样挂在预算之外，比较时把它剥掉
   const body = block.split('\n\n觉得该记住的')[0]
   ok(body.length <= 1200, `回填不超过预算（实际 ${body.length} / 1200）`)
-  ok(body.length > 900, `预算基本用满（实际 ${body.length}）`)
+  ok(body.length > 300, `回填有内容（实际 ${body.length} 字，回填自身上限 300）`)
+  // 回填只占 300 字，不再把 1200 的主预算吃满 —— 这正是整改要的「固定 + 相关优先」。
+  ok(body.length < 900, `回填不再吃光预算（实际 ${body.length}）`)
   ok(block.includes('## 最近记得的') || block.includes('## 关于你的事'), '回填用的是现有分区（最近记得的 / 关于你的事）')
 }
 

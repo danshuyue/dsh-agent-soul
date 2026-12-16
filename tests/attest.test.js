@@ -6,7 +6,7 @@
  *   ② 「在但在但没字」和「压根不在」必须分开报（blank vs missing）——
  *      前者是 text() 返回了空串，后者是注册/过滤掉了，修法完全不同；
  *   ③ complete 冻结（sections 被压成单段）要被记下来，但不能污染
- *      「soul 有没有进去」的结论 —— soul 走 contexts，不受它影响；
+ *      「soul 有没有进去」的结论 —— 四段各自记在 contexts 或 sections 都要看得见；
  *   ④ 异常入参不许抛（诊断把自己搞崩比没有诊断更糟）；
  *   ⑤ 历史是环形的，不会无限涨；
  *   ⑥ observed=false 只表示「没观测到」，不能和「没注入」混为一谈。
@@ -66,6 +66,24 @@ console.log('四段齐全（2026-11-04 加了 soul:notes）：')
   eq(snap.cwd, 'D:\\proj', '记下了 cwd')
   eq(snap.collapsed, false, '多段 section 不算 complete 冻结')
   eq(snap.items.map((i) => i.state), ['present', 'present', 'present', 'present'], '四条都是 present')
+}
+
+console.log('人格走 section（2026-12-16 整改 P2）也要被看见：')
+{
+  __resetAttestationForTest()
+  const snap = recordAssembly(
+    assemblyOf(
+      [ctxItem('soul:memory', '记得树树'), ctxItem('soul:notes', '写过笔记'), ctxItem('soul:purpose', '惦记着')],
+      [{ name: 'soul:persona', text: '我是糖糖', interpolate: false }, { name: 'other:section', text: '无关' }]
+    ),
+    agentContext()
+  )
+  eq(snap.verdict, 'full', '人格在 section、其余在 context → full')
+  const persona = snap.items.find((i) => i.name === 'soul:persona')
+  eq(persona.state, 'present', 'section 里的人格被识别为 present')
+  eq(persona.via, 'section', '记下来源是 section')
+  eq(persona.chars, 4, '字符数来自 section 正文')
+  eq(snap.items.find((i) => i.name === 'soul:memory').via, 'context', '其余段仍记来源 context')
 }
 
 console.log('少一段 / 空串 / 全缺席：')

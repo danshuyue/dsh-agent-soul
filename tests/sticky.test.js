@@ -231,14 +231,14 @@ console.log('⑤ 状态表上限 + 不串会话（2026-10-30）')
   ok(fresh.includes('蓝桥杯') === false, '新会话没有捡到别的会话的蓝桥杯文本')
 }
 
-console.log('⑥ 相关区瘦身：默认 3 条、每条截到 48 字（2026-10-30）')
+console.log('⑥ 相关区规格：默认 5 条、每条截到 64 字（2026-12-16 整改）')
 {
-  eq(memory.normalizeConfig({}).memoryRecallTopK, 3, 'memoryRecallTopK 默认 3')
+  eq(memory.normalizeConfig({}).memoryRecallTopK, 5, 'memoryRecallTopK 默认 5')
   const now = Date.now()
   const card = memory.createCard('global')
   for (let i = 0; i < 6; i += 1) {
     memory.addRecord(card, {
-      text: `蓝桥杯嵌入式赛道第 ${i} 条备忘：把 STM32 的定时器、中断、串口全过一遍，再按四小时限时做一套赛题`,
+      text: `蓝桥杯嵌入式赛道第 ${i} 条备忘：把 STM32 的定时器、中断、串口全过一遍，再按四小时限时做一套赛题，并且把每个模块的例程都重写一遍`,
       source: 'test',
       kind: 'preference',
       importance: 70
@@ -247,8 +247,8 @@ console.log('⑥ 相关区瘦身：默认 3 条、每条截到 48 字（2026-10-
   const block = memory.renderRecalledBlock([card], { config: memory.normalizeConfig({}), query: '蓝桥杯嵌入式赛道怎么准备', now })
   const related = block.split('## 和这句话有关的\n')[1]?.split('\n\n')[0] ?? ''
   const lines = related.split('\n').filter((line) => line.startsWith('- '))
-  ok(lines.length > 0 && lines.length <= 3, `相关区默认最多 3 条（实际 ${lines.length} 条）`)
-  ok(lines.every((line) => line.length <= 48), '每条相关记忆不超过 48 字')
+  ok(lines.length > 0 && lines.length <= 5, `相关区默认最多 5 条（实际 ${lines.length} 条）`)
+  ok(lines.every((line) => line.length <= 64), '每条相关记忆不超过 64 字')
   ok(lines.every((line) => line.endsWith('…')), '超长的以 … 结尾（不是硬切）')
 }
 

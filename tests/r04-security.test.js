@@ -43,7 +43,7 @@ const { registerApi, API_PREFIX } = await imp('api.js')
 const { normalizeCwdParam, isExistingDirectory } = await imp('http/sessions.js')
 const { issueSessionToken } = await imp('core/api-token.js')
 const { setFallbackCwd } = await imp('tool.js')
-const memory = await imp('memory.js')
+const mdMem = await imp('md-memory.js')
 const store = await imp('store.js')
 
 let handler = null
@@ -162,67 +162,61 @@ console.log('S4 · 写盘失败对外固定文案，原因只进日志')
 console.log('P2-14 · 设置页 edit 也要脱敏')
 // ---------------------------------------------------------------------------
 {
-  const cfg = store.loadConfig()
-  const card = store.globalCard()
-  const added = memory.addRecord(card, { text: '编辑脱敏测试：原始内容', source: 'manual' }, cfg, Date.now())
-  const id = added.record?.id
-  ok(typeof id === 'string' && id.length > 0, '先写入一条用于编辑')
-  store.saveGlobalCard(card)
+  const ws = join(sandbox, 'ws-edit-http')
+  mkdirSync(ws, { recursive: true })
+  const q = '?cwd=' + encodeURIComponent(ws)
+  const added = await call('POST', '/memory', { cwd: ws, action: 'write', topic: '脱敏测试', text: '编辑脱敏测试：原始内容' })
+  eq(added.status, 200, '先写入一条用于编辑（实际 ' + added.status + ' ' + added.raw + '）')
+  const listed = await call('GET', '/memory' + q)
+  const id = listed.json?.entries?.find((e) => e.text.includes('编辑脱敏测试'))?.id
+  ok(typeof id === 'string' && id.length > 0, '从 GET /memory 拿到稳定条目 id')
 
   const edited = await call('POST', '/memory', {
-    scope: 'global', action: 'edit', id,
+    cwd: ws, action: 'edit', id,
     text: '我的卡号 6222020200112233445 请不要存下来'
   })
-  eq(edited.status, 200, 'edit 成功')
-  const after = store.globalCard().records.find((r) => r.id === id)
-  ok(after !== undefined, '记录还在')
+  eq(edited.status, 200, 'edit 成功（实际 ' + edited.status + ' ' + edited.raw + '）')
+  const afterList = await call('GET', '/memory' + q)
+  const after = afterList.json?.entries?.find((e) => String(e.text).includes('请不要存下来'))
+  ok(after !== undefined, '编辑后的条目还在')
   ok(!String(after?.text ?? '').includes('6222020200112233445'), '卡号被脱敏（不再原样落盘）')
-  ok(String(after?.text ?? '').includes('请不要存下来') || String(after?.text ?? '') !== '', '正文其余部分保留')
 }
 
 // ---------------------------------------------------------------------------
-console.log('D7 · 关掉项目记忆后 maintain 不碰项目卡')
+console.log('D7 · 整理索引不改动主题文件内容，且清死指针、保模型措辞')
 // ---------------------------------------------------------------------------
 {
-  const { maintain } = await imp('state/maintain.js')
-  const { projectMemoryPath } = await imp('paths.js')
-  const cwd = outside
-  const file = projectMemoryPath(cwd)
-  mkdirSync(dirname(file), { recursive: true })
-  const old = memory.createCard('project', Date.now() - 5 * 86400000)
-  old.lastDecayDate = '2020-01-01'
-  memory.addRecord(old, { text: '项目卡里的一条旧记忆', importance: 30 }, store.loadConfig(), Date.now() - 5 * 86400000)
-  memory.saveCard(file, old)
-  const before = statSync(file).mtimeMs
-
-  await new Promise((r) => setTimeout(r, 30))
-  const report = maintain(cwd, { ...store.loadConfig(), projectMemoryEnabled: false })
-  const afterStat = existsSync(file) ? statSync(file).mtimeMs : 0
-  eq(report.decayed.includes('project'), false, '报告里没有 project（没被处理）')
-  eq(afterStat, before, '项目卡文件 mtime 未变')
-
-  // 开关打开时应该会处理（证明上面不是"什么都没做"的假绿）
-  await new Promise((r) => setTimeout(r, 30))
-  const report2 = maintain(cwd, { ...store.loadConfig(), projectMemoryEnabled: true })
-  ok(report2.decayed.includes('project') || statSync(file).mtimeMs !== before,
-    '开关打开后项目卡被处理（对照组）')
+  const cwd = join(sandbox, 'ws-maintain-md')
+  mdMem.writeMemoryEntry({ cwd, topic: '嵌入式学习', text: '树树在学 STM32 定时器' })
+  mdMem.writeMemoryEntry({ cwd, topic: '生活习惯', text: '树树喝咖啡不加糖' })
+  const topicBefore = readFileSync(join(cwd, 'memory-md', '嵌入式学习.md'), 'utf8')
+  writeFileSync(join(cwd, 'memory-md', '_index.md'), '# 我的记忆目录\n\n## 置顶常驻\n- 永远记住树树\n\n## 主题索引\n- [嵌入式学习](嵌入式学习.md) — 我自己写的指针措辞\n- [幽灵](幽灵.md) — 不存在的文件\n')
+  const r1 = mdMem.maintainIndex(cwd)
+  eq(r1.ok, true, 'maintainIndex 成功')
+  eq(r1.removed >= 1, true, '清掉了幽灵死指针')
+  eq(r1.added >= 1, true, '给漏登记的生活习惯补了指针')
+  const idxText = readFileSync(join(cwd, 'memory-md', '_index.md'), 'utf8')
+  ok(idxText.includes('我自己写的指针措辞') && idxText.includes('- 永远记住树树'), '模型已有措辞与置顶区原样保留')
+  ok(!idxText.includes('幽灵.md'), '死指针不在索引里')
+  eq(readFileSync(join(cwd, 'memory-md', '嵌入式学习.md'), 'utf8'), topicBefore, '主题文件内容一个字没动')
+  eq(mdMem.maintainIndex(cwd).changed, false, '再跑一次幂等（changed=false）')
 }
 
 // ---------------------------------------------------------------------------
-console.log('D8 · 容量到顶且无可压缩项时拒绝写入')
+console.log('D8 · 主题文件 30KB 上限：超限拒绝且不破坏已有内容')
 // ---------------------------------------------------------------------------
 {
-  // normalizeConfig 会把 maxRecords 夹到 [20, 5000]，所以这里用 20 而不是 5
-  const cfg = { ...store.loadConfig(), maxRecords: 20 }
-  const card = memory.createCard('global', Date.now())
-  for (let i = 0; i < 20; i += 1) {
-    memory.addRecord(card, { text: `受保护记忆 ${i} 一条足够长的内容`, importance: 90, pinned: true }, cfg, Date.now())
-  }
-  eq(card.records.length, 20, '先塞满 20 条（全部 pinned）')
-  const res = memory.addRecord(card, { text: '再写一条应该被拒绝的', importance: 90 }, cfg, Date.now())
-  eq(res.ok, false, '满且无可压缩项 → 拒绝')
-  ok(String(res.reason ?? '').includes('已满'), '拒绝原因说明是容量问题')
-  eq(card.records.length, 20, '没有偷偷超过上限')
+  const cwd = join(sandbox, 'ws-cap-md')
+  let n = 10000
+  while (Buffer.byteLength('# 大主题\n\n' + '字'.repeat(n) + '\n') < mdMem.MAX_TOPIC_BYTES - 150) n += 5
+  const bigBody = '# 大主题\n\n' + '字'.repeat(n) + '\n'
+  const saved = mdMem.writeMemoryFile(cwd, '大主题', bigBody)
+  eq(saved.ok, true, '接近 30KB 的主题文件能保存（' + Buffer.byteLength(bigBody) + ' 字节）')
+  const beforeText = mdMem.readMemoryFile(cwd, '大主题').text
+  const res = mdMem.writeMemoryEntry({ cwd, topic: '大主题', text: '再写一条超限内容' + '啊'.repeat(80) })
+  eq(res.ok, false, '超 30KB 后 writeMemoryEntry 拒绝写入')
+  ok(String(res.reason ?? '').includes('30KB'), '拒绝原因说明是 30KB 容量问题')
+  eq(mdMem.readMemoryFile(cwd, '大主题').text, beforeText, '拒绝后原有内容逐字节不变')
 }
 
 console.log('')

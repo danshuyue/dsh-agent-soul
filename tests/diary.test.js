@@ -456,7 +456,7 @@ console.log('专属摘录会话（diaryAgent）')
 // ---------------------------------------------------------------------------
 
 const { saveConfig } = await import('../lib/store.js')
-const { normalizeConfig } = await import('../lib/memory.js')
+const { normalizeConfig } = await import('../lib/store.js')
 const { LOG_FILE } = await import('../lib/env.js')
 
 function soulLog() {

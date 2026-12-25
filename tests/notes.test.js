@@ -250,7 +250,7 @@ console.log('\n注入渲染（Inline & Spill：只给索引，正文留在窗口
   writeNote({ title: '第一篇', content: longLine })
   const block = renderNotesBlock({ maxChars: 600 })
   ok(block.includes('第一篇'), '索引里有标题')
-  ok(block.includes('字'), '带字数')
+  ok(!/\d+ 字/.test(block), '不带字数统计')
   ok(!block.includes(longLine), '完整正文没有被整段注入')
   ok(block.includes('…'), '摘要被截断，用省略号收尾')
 
@@ -262,9 +262,10 @@ console.log('\n注入渲染（Inline & Spill：只给索引，正文留在窗口
   for (let i = 0; i < 8; i += 1) writeNote({ title: `笔记${i}`, content: `第 ${i} 篇的正文` })
   // 2026-11-06 R03/H-3：边界标签变长（带 nonce），120 字预算已经放不下「标题 + 一条」，
   // 所以预算提到 200 才走得到「列不全」这条分支；极小预算的行为单独断言。
-  const small = renderNotesBlock({ maxChars: 200 })
-  ok(small.includes('soul_note list'), '列不全时提示用 list 看全部')
-  eq(renderNotesBlock({ maxChars: 60 }), '', '预算连标题带一条都放不下时返回空串（不注入半截）')
+  const small = renderNotesBlock({ maxChars: 100 })
+  ok(small.includes('还有') && small.includes('想起来时再翻'), '列不全时自然提一句还有几篇')
+  ok(!small.includes('soul_note list'), '不提工具名')
+  eq(renderNotesBlock({ maxChars: 5 }), '', '预算连标题都放不下时返回空串（不注入半截）')
 }
 
 console.log('\n摘要：')

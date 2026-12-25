@@ -143,6 +143,11 @@ console.log('合成（项目人格在 cwd 里）：')
   ok(stack.text.includes('# 语气与形态'), '全局底座也叠上了（stack 模式）')
   eq(stack.sources.length, 2, '来源两份都记了')
 
+  const concat = composePersona({ cwd: projectDir, config: { mode: 'concat' } })
+  ok(concat.text.includes('注释用中文。'), 'concat 模式保留全局同名小节全文')
+  ok(concat.text.includes('Vue 3 + Vite'), 'concat 模式保留项目全文')
+  eq(concat.mode, 'concat', 'concat 模式生效')
+
   const exclusive = composePersona({ cwd: projectDir, config: { mode: 'exclusive' } })
   ok(exclusive.text.includes('Vue 3 + Vite'), '项目内容在')
   ok(!exclusive.text.includes('# 语气与形态'), 'exclusive 模式下全局整份不注入（跟 agent-md 一致）')
@@ -166,15 +171,16 @@ console.log('项目人格在本机存储：')
   eq(resolveSources({ cwd: projectDir, config: {} }).project?.kind, 'stored', '来源类型标记为 stored')
 }
 
-console.log('截断：')
+console.log('完整注入：')
 {
-  const long = `# 超长\n${'字'.repeat(MAX_INJECT_CHARS + 500)}`
+  eq(MAX_INJECT_CHARS, Number.MAX_SAFE_INTEGER, '注入上限已放开，不截断')
+  const long = `# 超长\n${'字'.repeat(50000)}`
   const file = join(sandbox, 'AGENT.md')
   writeFileSync(file, long, 'utf8')
   const r = composePersona({ cwd: '', config: {} })
-  eq(r.truncated, true, '超长被标记截断')
-  ok(r.text.includes('被截断了'), '提示里说明了截断')
-  ok(r.text.length <= MAX_INJECT_CHARS + 120, `长度控制在 ${r.text.length}`)
+  eq(r.truncated, false, '超长正文不标记截断')
+  ok(r.text.length >= 50000, `正文完整保留（${r.text.length} 字）`)
+  ok(!r.text.includes('被截断了'), '无截断提示语')
 }
 
 console.log('开关：')

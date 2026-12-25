@@ -49,24 +49,16 @@ console.log('P2-20 · 日期键用本地时间，不再用 UTC')
 }
 
 // ---------------------------------------------------------------------------
-console.log('P2-21 · 记忆健康要能看见项目卡')
+console.log('P2-21 · md 记忆统计能按工作区独立给出（替代旧卡 memoryHealth）')
 // ---------------------------------------------------------------------------
 {
-  const store = await imp('store.js')
-  eq(store.memoryHealth(), null, '没有损坏时返回 null')
-
-  // 伪造一张坏掉的项目卡（corruptInfoOf 读的是进程内标记，先让 loadCard 踩一次）
-  const memory = await imp('memory.js')
-  const dir = memoryProjectsDir()
-  mkdirSync(dir, { recursive: true })
-  const bad = join(dir, 'proj-broken.json')
-  writeFileSync(bad, '{ 坏掉的 JSON', 'utf8')
-  memory.loadCard(bad) // 触发 parkCorrupt → 进程内记下 corruptState
-
-  const health = store.memoryHealth()
-  ok(health !== null, '项目卡损坏时不再是 null（旧实现只查全局卡）')
-  const text = JSON.stringify(health)
-  ok(text.includes('project') || text.includes('proj-broken'), '报出了是哪一张/哪个作用域')
+  const mdMem = await imp('md-memory.js')
+  const cwdA = join(sandbox, 'ws-health-a')
+  const cwdB = join(sandbox, 'ws-health-b')
+  eq(mdMem.memoryStatsOf(cwdA).entries, 0, '空工作区条目为 0')
+  mdMem.writeMemoryEntry({ cwd: cwdA, topic: '项目甲', text: '只在甲工作区成立的事' })
+  eq(mdMem.memoryStatsOf(cwdA).entries, 1, '甲工作区写入后条目为 1')
+  eq(mdMem.memoryStatsOf(cwdB).entries, 0, '乙工作区不受甲影响')
 }
 
 // ---------------------------------------------------------------------------
@@ -91,23 +83,6 @@ console.log('P2-32 · 摘录正文有字数上限')
   ok(String(res.message ?? '').includes('20000'), '说明了上限是多少')
 }
 
-// ---------------------------------------------------------------------------
-console.log('P2-24 · 维护失败当天还能重试')
-// ---------------------------------------------------------------------------
-{
-  const tick = await imp('host/runtime/tick.js')
-  const state = await imp('host/runtime/state.js')
-  const { maintain } = await imp('store.js')
-
-  // 让 maintain 抛错：直接往 purpose 目录写个只读？太绕 —— 改成把 config 弄成会抛的形状不值得。
-  // 这里验的是「dailyHour 分支在成功后置位、失败不置位」这个逻辑本身：
-  const clockBefore = state.maintainClock.day
-  // 用一个不存在的 cwd + 极端 config 跑一次（不会抛，但会走完置位路径）
-  tick.tick(null, '/nonexistent-path-for-test', { dailyHour: 0 }, { allowMaintain: true })
-  ok(typeof state.maintainClock.at === 'number' && state.maintainClock.at > 0, '维护路径真的跑了一轮（maintainClock.at 被推进）')
-  ok(typeof state.maintainClock.day === 'string' || state.maintainClock.day === clockBefore,
-    'maintainClock.day 形状正常（没有因为改动变成 undefined）')
-}
 
 console.log('')
 console.log(`结果：${passed} 过 / ${failed} 败`)

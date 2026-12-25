@@ -7,6 +7,34 @@
 
 ---
 
+## 0.12.0 · 2026-12-25
+
+> 本版本为架构级改造，尚未在 DSH 实机重启复验（已通过 lint、85/85 自动化测试与模拟宿主装配链路验证）。
+> `README.md` 中涉及「记忆卡 / 重要度衰减 / 自动提取 / `<user_data>` 或 `<untrusted_data>` 数据边界 / global.json」的旧章节描述的是 0.11.0 行为，自本版本起以本条目为准。
+
+### 破坏性
+
+- **记忆引擎替换为 Markdown 文件记忆**：删除旧「记忆卡 + 重要度打分 + 按天衰减 + 每轮自动提取」引擎（`lib/memory.js`、`lib/memory/`、`lib/refine.js`、`lib/extract.js` 等）。记忆改为平铺在 `<会话 cwd>/memory-md/` 下的主题 `.md` 文件（不做子目录），跨工作区相互隔离（`projectMemoryEnabled` 等旧配置键仅兼容保留，不再改变隔离行为）。
+- **总索引按需翻读 + 方案乙索引维护**：`_index.md` 为总索引（含模型可写的 `## 置顶常驻` 区与触发指针），插件只补未登记主题的指针、清理指向不存在文件的死指针（上限 150 行），不改写模型措辞。注入 `_index.md` 时附带当句关键词匹配的 Top N 相关原句与「最近」流水段。
+- **移除数据边界**：整体删除 `soul:data-policy` 段、`<untrusted_data>` 包裹、`PERSONA_GUARD` 前置声明与心情/提炼 prompt 中的边界声明；保留 `{{变量}}` 模板降级保护（`hardenSystemPrompt` / `defuseTemplate`）。
+- **旧配置与旧数据**：`~/.dsh/agents/memory/global.json` 旧记忆卡文件不会被读取也不会被自动迁移（文件原样保留），需人工整理进 `memory-md/`。删除 `bench:recall` 及 10 个指向已删除测试文件的 npm scripts，移除 `tools/eval-recall.mjs`。
+
+### 新增
+
+- **`soul_memory` 工具五动作**：`write`（追加短事实）、`read`（传 `topic` 读主题或 `_index` 整篇原文；只传 `query` 按关键词搜条目、段落与主题名）、`update_index`（整体写入 `_index.md` 以维护置顶区与指针措辞）、`forget`（**先写本地 `_archive-YYYY-MM-DD.jsonl` 归档成功后才删原文/主题文件，归档失败绝不删**）、`list`。跨工作区 `targetCwd` 仅限 `excerptSessionId` 会话且在工作区白名单内。
+- **清洗宿主内置提示**：新增 `lib/host/runtime/clean-host-prompt.js`，在 `system-prompt/assemble` 中清空 `harness:identity`、`deployment:persona-prefix/suffix`、`behavior:progress-updates`（受 `gateSessionId` 门控；preset 声明 `complete: true` 的独占段无法清洗）。保留工具 guidance。
+- **去机器味底线与自然语言防注入段 `soul:style-guard`**（section，order 10205，独立于人设正文）：`styleGuardEnabled` / `mindGuardEnabled` 独立开关，可用 `styleGuardPrompt` / `mindGuardPrompt` 自定义覆盖。
+- **轻量人格锚点 `soul:anchor`**（context，order 300）：首轮不注入；在 `compaction/end` 后首轮、上一轮命中客服腔短语（连续最多 2 次防轰炸）、或满 `anchorTurnInterval`（默认 12）轮 / `anchorCharInterval`（默认 12000）字时注入第一人称口吻提醒；按最后一条真人消息 seq 缓存保证同轮多步一致。开关 `anchorEnabled`，自定义 `anchorPrompt`。
+- **日记独立注入段 `soul:diary`**（context，order 275）：仅首轮注入近 `diaryInjectDays`（默认 3）天摘录（预算 `diaryInjectMaxChars` 默认 600，开关 `diaryInjectEnabled`）。笔记索引改为自然第一人称短句。
+
+### 变更
+
+- **人格完整注入**：`soul:persona` order 提升至 10200（system 末尾），取消长度截断，不再拼 `PERSONA_GUARD`；默认 `stack` 模式不变，新增 `concat`（项目 + 全局全文拼接）模式。`purpose.js` 写入上限 `MAX_PURPOSE_ITEMS` 保持 200，目的段文案改为第一人称。
+- **全局流水采集**：对话流水改由全局 `session/event` 监听收集，使提示词按 `gateSessionId` 门控时其它会话流水仍可用于日记摘录；每日复盘支持跨工作区记忆补记与分组预算。
+- 装配证词新增出戏文案与数据边界残留扫描（`residue` 字段）；`soul:diary` 仅在首轮注入，故未纳入每轮 `WATCHED` 必在段以防误报 `partial`。
+
+---
+
 ## 0.11.0 · 2026-12-16
 
 ### 变更 · 上下文注入整改（P1–P6）

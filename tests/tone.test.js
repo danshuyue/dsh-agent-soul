@@ -47,8 +47,8 @@ console.log('\n① 分档')
 console.log('\n② 三档文案')
 {
   eq(tone.renderTone('mid'), '', '中档返回空串')
-  ok(tone.renderTone('low').startsWith('［心情：'), '低档有前缀')
-  ok(tone.renderTone('low').includes('不是这个人变了'), '带隔离说明')
+  ok(tone.renderTone('low').length > 0 && !tone.renderTone('low').startsWith('［心情：'), '低档是自然语气文案（无机器前缀）')
+  ok(!tone.renderTone('low').includes('不是这个人变了'), '去掉了隔离说明')
   ok(!/\d/.test(tone.renderTone('high', 0).replace(/[^\d]/g, '')), '文案里没有数字')
   ok(tone.renderTone('low', 0) !== tone.renderTone('low', 1), '不同 seed 换说法')
 }
@@ -121,7 +121,7 @@ console.log('\n⑦ 会话隔离 + 按「发了几条」算而不是「第几轮�
 
 console.log('\n⑧ 心情消息不会污染记忆提取')
 {
-  const extract = await import('../lib/extract.js')
+  const extract = await import('../lib/event-text.js')
   const toneEvent = {
     type: 'user/message',
     seq: 9,

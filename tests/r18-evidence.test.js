@@ -119,17 +119,17 @@ console.log('C · 开关证据：inert 原因写人话，0 次 ≠ N/A')
 {
   // C3: 0 次 ≠ N/A —— 开着但从没发生 → 「从未发生」，有理由；mark 之后变成次数
   __resetEvidenceForTest()
-  const cfg = { enabled: true, moodEnabled: true, moodToneInject: true, memoryRefine: true }
+  const cfg = { enabled: true, moodEnabled: true, moodToneInject: true }
   let rows = statuses(cfg, { memoryRecords: 12, notesCount: 3 })
-  let refine = rows.find((r) => r.key === 'memoryRefine')
-  eq(refine.status, '从未发生', 'C3 提炼开关开着但 0 次 → 「从未发生」（不是「生效」）')
-  ok(refine.reason.includes('还没有一次提炼'), 'C3 「从未发生」带解释')
-  mark('memoryRefine', '入库 3 条')
-  mark('memoryRefine', '入库 2 条')
+  let tone = rows.find((r) => r.key === 'moodToneInject')
+  eq(tone.status, '从未发生', 'C3 语气开关开着但 0 次 → 「从未发生」（不是「生效」）')
+  ok(tone.reason.length > 0, 'C3 「从未发生」带解释')
+  mark('moodTone', '挂了一次语气')
+  mark('moodTone', '又挂了一次语气')
   rows = statuses(cfg, { memoryRecords: 15, notesCount: 3 })
-  refine = rows.find((r) => r.key === 'memoryRefine')
-  eq(refine.status, '生效(2 次)', 'C3 mark 两次后 → 「生效(2 次)」')
-  const snap = markSnapshot().find((m) => m.key === 'memoryRefine')
+  tone = rows.find((r) => r.key === 'moodToneInject')
+  eq(tone.status, '生效(挂 2 次)', 'C3 mark 两次后 → 「生效(挂 2 次)」')
+  const snap = markSnapshot().find((m) => m.key === 'moodTone')
   eq(snap.count, 2, 'C3 markSnapshot 记录了次数与最后备注')
 }
 {
@@ -141,13 +141,13 @@ console.log('C · 开关证据：inert 原因写人话，0 次 ≠ N/A')
 {
   // C5: reportLine 三段式（生效 / 暂未发生 / 未生效），人话
   __resetEvidenceForTest()
-  const line = reportLine({ enabled: true, moodEnabled: false, moodToneInject: true, memoryEnabled: true, notesEnabled: true, memoryRefine: false }, { memoryRecords: 5, notesCount: 2 })
+  const line = reportLine({ enabled: true, moodEnabled: false, moodToneInject: true, memoryEnabled: true, notesEnabled: true }, { memoryRecords: 5, notesCount: 2 })
   ok(line.startsWith('开关证据｜'), 'C5 行以「开关证据｜」开头')
   // 2026-11-10 R20-C（审查 H3②）：这行原来是 `A && B === false || true` ——
   // 优先级让它恒为真，什么都没验。现在断言真实内容。
   ok(line.includes('记忆(5 条)✓') && line.includes('笔记(2 篇)✓'), 'C5 行含生效段（记忆 5 条 / 笔记 2 篇）')
   ok(line.includes('未生效：') && line.includes('心情语气✗(心情关了'), `C5 未生效段带人话原因`)
-  ok(line.includes('提炼✗(提炼关了'), 'C5 提炼关了也在未生效段')
+  ok(line.includes('心情✗(心情关了'), 'C5 心情关了也在未生效段')
 }
 
 console.log('')

@@ -39,8 +39,6 @@ function eq(actual, expected, name) {
 
 const middleware = await imp('http/middleware.js')
 const { validateConfigEntry } = middleware
-const card = await imp('memory/card.js')
-const { mergeCards, normalizeCard } = card
 const compose = await imp('diary/completion.js')
 const { diaryDayBoundaries } = compose
 const digest = await imp('mood/digest.js')
@@ -51,8 +49,6 @@ const paths = await imp('paths.js')
 const { ensureDirs, agentsDir, __setAtomicWriteFailureForTest } = paths
 const moodStateMod = await imp('state/mood-state.js')
 const { moodState, saveMoodState } = moodStateMod
-const extract = await imp('extract.js')
-const { collectCandidates, commitIngestBatch } = extract
 
 ensureDirs()
 
@@ -74,29 +70,18 @@ eq(validateConfigEntry('ownerName', '坏\u2028吗').ok, false, '行分隔符 U+2
 eq(validateConfigEntry('ownerName', '坏\u2029吗').ok, false, '段分隔符 U+2029 被拒')
 
 // ---------------------------------------------------------------------------
-console.log('#13 · mergeCards stats 补 decayed / lastDecayAt 取较新')
+console.log('#13/#14 · md 记忆条目 id 掺主题（跨主题同文本不撞 id，同主题同文本幂等）')
 // ---------------------------------------------------------------------------
 {
-  const mine = normalizeCard({ records: [], stats: { decayed: 2, lastDecayAt: 100 } })
-  const theirs = normalizeCard({ records: [], stats: { decayed: 7, lastDecayAt: 500 } })
-  const merged = mergeCards(mine, theirs).card
-  eq(merged.stats.decayed, 7, 'decayed 取两边较大值（原来漏了，取到 base 的 2）')
-  eq(merged.stats.lastDecayAt, 500, 'lastDecayAt 取较新（原来 spread 固定取 base 的 100）')
-  const mergedBack = mergeCards(theirs, mine).card
-  eq(mergedBack.stats.decayed, 7, '交换方向后 decayed 仍取较大值')
-}
-
-// ---------------------------------------------------------------------------
-console.log('#14 · 补 id 的哈希掺 scope，跨卡同文本不再撞 id')
-// ---------------------------------------------------------------------------
-{
-  const text = 'R14 同文本同时间的记录'
-  const createdAt = '2026-01-01T00:00:00.000Z'
-  const a = normalizeCard({ scope: 'global', records: [{ text, createdAt }] })
-  const b = normalizeCard({ scope: 'project', records: [{ text, createdAt, scope: 'project' }] })
-  const merged = mergeCards(a, b).card
-  eq(merged.records.length, 2, '同文本同时间、scope 不同 → 补出的 id 不同，合并后保留两条（原来误并成一条）')
-  ok(a.records[0].id !== b.records[0].id, '两条补 id 的记录 id 确实不同')
+  const mdMem = await imp('md-memory.js')
+  const cwd = join(sandbox, 'ws-id-md')
+  const t = '同文本不同主题的记录'
+  const w1 = mdMem.writeMemoryEntry({ cwd, topic: '主题甲', text: t })
+  const w2 = mdMem.writeMemoryEntry({ cwd, topic: '主题乙', text: t })
+  ok(w1.id !== w2.id, '不同主题下同文本 id 不同')
+  const w1Again = mdMem.writeMemoryEntry({ cwd, topic: '主题甲', text: t })
+  eq(w1Again.id, w1.id, '同主题同文本 id 稳定不变')
+  eq(w1Again.deduped, true, '同主题重复写同一句话去重')
 }
 
 // ---------------------------------------------------------------------------
@@ -172,34 +157,6 @@ console.log('#6 · mood 缓存 key 全局化：写失败 settle 后其它 cwd �
   __setAtomicWriteFailureForTest(null)
 }
 
-// ---------------------------------------------------------------------------
-console.log('#30 · 无 id 会话游标按 agent 身份分键')
-// ---------------------------------------------------------------------------
-{
-  const human = (seq, text) => ({
-    type: 'user/message', seq,
-    data: { content: [{ type: 'text', text }], source: { kind: 'user' } }
-  })
-  // 会话 A：先基线（推游标），再来一批真实消息并落盘推进游标
-  const eventsA = [human(1, 'A 的开场白')]
-  const agentA = { session: { events: eventsA } } // 无 id
-  const first = collectCandidates(agentA)
-  eq(first.candidates.length, 0, 'A 首次：基线，不回扫')
-  eq(first.from, 1, 'A 的游标起点是自己的 maxSeq')
-  eventsA.push(human(5, 'A 说了一件事'), human(6, 'A 又说了一件事'))
-  const second = collectCandidates(agentA)
-  ok(second.batch !== null, 'A 的第二批被扫到')
-  commitIngestBatch(second.batch)
-  // 会话 B：事件 seq 比 A 的游标小。老实现共享 'default' 游标 → B 的 from=6，
-  // 自己的 seq 5 永远扫不到（静默丢记忆）。新实现 B 有自己的键。
-  const eventsB = [human(5, 'B 说了一件只有 B 有的事')]
-  const agentB = { session: { events: eventsB } } // 无 id，不同对象
-  const bFirst = collectCandidates(agentB)
-  eq(bFirst.from, 5, `B 首次的游标起点是自己的 maxSeq=5（老实现会是 A 推进后的 6）`)
-  eventsB.push(human(7, 'B 后来说的话'))
-  const bSecond = collectCandidates(agentB)
-  eq(bSecond.scanned, 1, 'B 的新事件能被扫到（不被 A 的游标挡住）')
-}
 
 // ---------------------------------------------------------------------------
 console.log('附加 · sanitizeLogText 基础行为（#9 的支撑函数）')

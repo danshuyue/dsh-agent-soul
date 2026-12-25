@@ -218,8 +218,9 @@ describe('composeExcerptMessage', () => {
     assert.doesNotMatch(message, /已经三天没聊了/)
   })
 
-  test('素材包在数据边界里', () => {
-    assert.match(message, /untrusted_data/)
+  test('素材包直接带入，不套数据边界', () => {
+    assert.doesNotMatch(message, /untrusted_data/)
+    assert.match(message, /聊了摘录和复变。/)
   })
 })
 

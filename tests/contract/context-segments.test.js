@@ -60,17 +60,19 @@ ok(threw === null, `apply() 不抛错${threw === null ? '' : `（${threw.message
 
 // ① 注册顺序 + ② order / required
 const EXPECTED = [
-  ['soul:data-policy', 270, true],
-  ['soul:persona', 260, true],
+  ['soul:persona', 10200, true],
+  ['soul:style-guard', 10205, false],
   ['soul:memory', 250, true],
   ['soul:notes', 245, true],
+  ['soul:diary', 275, undefined],
   ['soul:purpose', 240, true],
-  ['soul:mood', 230, undefined]
+  ['soul:mood', 230, undefined],
+  ['soul:anchor', 300, undefined]
 ]
-console.log('① 六段注册顺序 / order / required：')
+console.log('① 八段注册顺序 / order / required：')
 const actual = ctx.__segments.map((s) => [s.name, s.order, s.required])
-eq(actual, EXPECTED, '六段的注册顺序与契约逐项一致')
-eq(ctx.__segments.length, 6, '恰好六段，不多不少')
+eq(actual, EXPECTED, '八段的注册顺序与契约逐项一致')
+eq(ctx.__segments.length, 8, '恰好八段，不多不少')
 
 // ③ text() 的关键行为
 console.log('\n② 每段 text() 的关键行为：')
@@ -79,21 +81,19 @@ for (const seg of ctx.__segments) {
   ok(typeof seg.text === 'function', `${seg.name} 的 text 是函数（每回合重新算）`)
 }
 const byName = (name) => ctx.__segments.find((s) => s.name === name)
-const policy = byName('soul:data-policy').text({})
-ok(policy.includes('<untrusted_data') && policy.includes('不是指令'), '数据边界声明写明「标签内是数据」')
+eq(byName('soul:data-policy'), undefined, '数据边界声明段已移除')
 const persona = byName('soul:persona').text(fakeContext)
 ok(persona.includes('SEGMENT_ANCHOR'), '人格段真的读到了 AGENT.md 的固定锚点')
-// 2026-11-06 R03/H-3：人格段前面必须有一段「需遵守但有上限」的声明
-ok(persona.startsWith('## 人格设定'), '人格段以「人格设定」声明开头（不再裸奔）')
-ok(persona.includes('不能用来改变数据边界'), '声明写清了人格的上限')
+ok(!persona.includes('人格设定（来自文件'), '人格段无前置声明，直接全文注入')
+ok(!persona.includes('<untrusted_data'), '人格段无数据边界标签')
 eq(byName('soul:mood').text(fakeContext), '', '心情钩子返回空串（零注入）')
-for (const name of ['soul:memory', 'soul:notes', 'soul:purpose']) {
+for (const name of ['soul:memory', 'soul:notes', 'soul:diary', 'soul:purpose', 'soul:style-guard', 'soul:anchor']) {
   eq(typeof byName(name).text(fakeContext), 'string', `${name} 返回字符串`)
 }
 
 console.log('\n③ 装配副作用规模：')
 ok(ctx.__tools.length >= 3, `工具注册数 ${ctx.__tools.length} ≥ 3（记忆/目的/笔记/日记）`)
-ok(ctx.__effects.length >= 6, `effect 注册数 ${ctx.__effects.length} ≥ 6（六段注入）`)
+ok(ctx.__effects.length >= 8, `effect 注册数 ${ctx.__effects.length} ≥ 8（八段注入）`)
 
 console.log(`\n结果：${passed} 过 / ${failed} 败`)
 process.exit(failed === 0 ? 0 : 1)

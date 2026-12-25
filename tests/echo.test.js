@@ -2,7 +2,7 @@
  * 记忆写入回声测试（2026-11-04）：node tests/echo.test.js
  *
  * 守六件事（对应这次改造的验收点）：
- *   ① 写入成功后，**同一会话下一轮**注入里含「## 刚记下的」和该条文本；
+ *   ① 写入成功后，**同一会话下一轮**注入里含「我记得刚说过：」和该条文本；
  *   ② 再下一轮不再出现（一次性，取过就清空）；
  *   ③ 回声存在时粘性召回失效（同 query 也重新渲染，能看见新写的那条）；
  *   ④ 拿不到 sessionId 时不留回声（不能用全局 key 兜底）；
@@ -124,7 +124,7 @@ console.log('① 写入后下一轮注入含「刚记下的」与该条文本')
   const agent = makeAgent('session-echo-a', box, 1000)
   // 先装配一次（模拟工具调用之前的那一步），这一份里不该有回声。
   const before = textOf(agent)
-  ok(before.includes('## 刚记下的') === false, '写入前的那一步没有回声')
+  ok(before.includes('我记得刚说过：') === false, '写入前的那一步没有回声')
 
   const recordText = '树树说下周三要交嵌入式的实验报告，记得提醒他'
   const ctxWithAgent = toolContext(agent)
@@ -134,7 +134,7 @@ console.log('① 写入后下一轮注入含「刚记下的」与该条文本')
   // 她回了话（工具调用会产生 assistant/message）→ 下一轮。
   box.events.push(assistantEvent(4, '好，我记下了。'))
   const next = textOf(agent)
-  ok(next.includes('## 刚记下的'), '下一轮注入里出现了「## 刚记下的」')
+  ok(next.includes('我记得刚说过：'), '下一轮注入里出现了「我记得刚说过：」')
   ok(next.includes('下周三要交嵌入式的实验报告'), '回执里就是刚写的那条文本')
   // 同一个 step 内装配两次必须逐字节相同（memo 不能第二次把回声吃掉）。
   eq(textOf(agent), next, '同一 step 第二次装配仍返回含回声的同一份文本')
@@ -148,10 +148,10 @@ console.log('② 再下一轮不再出现（一次性）')
   await memoryTool.execute({ action: 'write', text: recordText }, toolContext(agent))
   box.events.push(assistantEvent(4, '好，我记下了。'))
   const first = textOf(agent)
-  ok(first.includes('## 刚记下的'), '写入后的下一轮有回声')
+  ok(first.includes('我记得刚说过：'), '写入后的下一轮有回声')
   box.events.push(assistantEvent(5, '还有别的事吗？'))
   const second = textOf(agent)
-  ok(second.includes('## 刚记下的') === false, '再下一轮回声已经消失')
+  ok(second.includes('我记得刚说过：') === false, '再下一轮回声已经消失')
   // 不能断言「正文完全不出现」：写进卡里的那条本来就可能被正常召回带出来，
   // 那属于召回，不属于回执。这里只守「回声小节不再出现」。
 }
@@ -163,7 +163,7 @@ console.log('③ 回声存在时粘性召回失效（同 query 也重新渲染�
   const agent = makeAgent('session-echo-c', box, 3000)
   // 先让粘性状态建立起来：第一次装配之后，同 query 本该直接复用。
   const seed = textOf(agent)
-  ok(seed.includes('## 刚记下的') === false, '先有一次不含回声的基础文本')
+  ok(seed.includes('我记得刚说过：') === false, '先有一次不含回声的基础文本')
 
   await memoryTool.execute({ action: 'write', text: '第一条回声：树树想暑假去学游泳' }, toolContext(agent))
   box.events.push(assistantEvent(4, '记下了。'))
@@ -174,7 +174,7 @@ console.log('③ 回声存在时粘性召回失效（同 query 也重新渲染�
   await memoryTool.execute({ action: 'write', text: '第二条回声：树树说游泳要报早上七点的班' }, toolContext(agent))
   box.events.push(assistantEvent(5, '也记下了。'))
   const withSecond = textOf(agent)
-  ok(withSecond.includes('## 刚记下的'), '第二条回声仍在（没有被粘性复用盖掉）')
+  ok(withSecond.includes('我记得刚说过：'), '第二条回声仍在（没有被粘性复用盖掉）')
   ok(withSecond.includes('第二条回声：树树说游泳要报早上七点的班'), '同 query 下仍重新渲染出了新写的那条')
   ok(withSecond !== withFirst, '有回声时没有返回上一次缓存的字符串')
 }
@@ -191,7 +191,7 @@ console.log('④ 拿不到 sessionId 时不留回声')
   eq(echo.__echoStatsForTest().size, 0, '回声缓冲里一个会话都没留下')
   box.events.push(assistantEvent(4, '记下了。'))
   const next = textOf(agent)
-  ok(next.includes('## 刚记下的') === false, '下一轮注入里没有回声')
+  ok(next.includes('我记得刚说过：') === false, '下一轮注入里没有回声')
 }
 
 console.log('⑤ 超过 3 条 / 600 字时的截断与淘汰')
@@ -230,7 +230,7 @@ console.log('⑥ memoryRecall:false 下回声仍然出现')
     await memoryTool.execute({ action: 'write', text: '关掉召回也不影响这条写回执' }, toolContext(agent))
     box.events.push(assistantEvent(4, '记下了。'))
     const next = textOf(agent)
-    ok(next.includes('## 刚记下的'), 'memoryRecall:false 时回声仍然出现')
+    ok(next.includes('我记得刚说过：'), 'memoryRecall:false 时回声仍然出现')
     ok(next.includes('关掉召回也不影响这条写回执'), '回声正文在')
     ok(next.includes('## 想起来了') === false, '召回确实关着（没有相关区）')
   } finally {
@@ -253,7 +253,7 @@ console.log('⑦ 回声算进 injectMaxChars 预算')
     )
     box.events.push(assistantEvent(4, '记下了。'))
     const next = textOf(agent)
-    ok(next.includes('## 刚记下的'), '小预算下回声仍然出现')
+    ok(next.includes('我记得刚说过：'), '小预算下回声仍然出现')
     ok(next.length <= 400, `回执 + 召回不超过 injectMaxChars（实际 ${next.length} / 400）`)
   } finally {
     store.saveConfig({ memoryRecall: true, injectMaxChars: 3200 })

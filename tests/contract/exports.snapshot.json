@@ -14,6 +14,9 @@
     "attestationState",
     "recordAssembly"
   ],
+  "config-defaults.js": [
+    "DEFAULTS"
+  ],
   "core/api-token.js": [
     "MIN_FIXED_TOKEN_LENGTH",
     "SESSION_ROUTE",
@@ -178,6 +181,9 @@
     "diaryAgent",
     "selfAgent"
   ],
+  "diary/budget.js": [
+    "budgetConversationRows"
+  ],
   "diary/completion.js": [
     "diaryDayBoundaries",
     "diaryIsCompleteFor",
@@ -212,12 +218,16 @@
     "excerptFromConversations"
   ],
   "diary/feed.js": [
+    "appendConversation",
+    "collectEventForDiary",
     "collectForDiary",
     "compressFeedText",
+    "formatConversations",
     "readConversationRows",
     "readDiaryConversations",
     "readRecentChat",
-    "resetDiaryCursor"
+    "resetDiaryCursor",
+    "resetEventFeedForTest"
   ],
   "diary/files.js": [
     "MAX_WAIT_MS",
@@ -268,6 +278,21 @@
     "sanitizeLogText",
     "serviceOf"
   ],
+  "event-text.js": [
+    "assistantTextOf",
+    "currentUserText",
+    "eventsSince",
+    "isEchoOfAssistant",
+    "isHumanEvent",
+    "isOwnerMessage",
+    "isSubagentHeader",
+    "isSubagentSession",
+    "maxSeqOf",
+    "messageContentOf",
+    "sourceKindOf",
+    "textOfContent",
+    "unwrapBridgeText"
+  ],
   "evidence.js": [
     "__resetEvidenceForTest",
     "mark",
@@ -275,35 +300,7 @@
     "reportLine",
     "statuses"
   ],
-  "extract.js": [
-    "autoMemoryRejectReason",
-    "collectCandidates",
-    "commitIngestBatch",
-    "currentUserText",
-    "eventsSince",
-    "failIngestBatch",
-    "ingestCandidates",
-    "ingestFailureCount",
-    "isEchoOfAssistant",
-    "isHumanEvent",
-    "isOwnerMessage",
-    "isPromotable",
-    "isSubagentSession",
-    "maxSeqOf",
-    "messageContentOf",
-    "minImportanceForKind",
-    "resetCursor",
-    "resetIngestFailureCount",
-    "sourceKindOf",
-    "textOfContent",
-    "unwrapBridgeText",
-    "worthRemembering"
-  ],
   "health.js": [
-    "__resetRefinePendingForTest",
-    "markRefineQueued",
-    "markRefineSettled",
-    "refinePendingCount",
     "renderHealthLine",
     "writeDailyHealth"
   ],
@@ -324,12 +321,18 @@
     "__stickyStatsForTest",
     "apply",
     "applyMoodDelta",
-    "cardsFor",
     "isFirstTurnOfSession",
     "openGoals",
     "satisfyDrives",
     "savePurposeState",
     "summarize"
+  ],
+  "host/runtime/clean-host-prompt.js": [
+    "HOST_CLEAR_SECTIONS",
+    "HOST_IDENTITY_PATTERNS",
+    "__resetCleanForTest",
+    "cleanAssembly",
+    "registerHostPromptCleanup"
   ],
   "host/runtime/entry.js": [
     "__resetForTest",
@@ -338,17 +341,19 @@
   ],
   "host/runtime/inject.js": [
     "markRecentInjected",
-    "recallForTurn",
     "recentFingerprint",
     "registerToneForTurn",
     "renderEchoSection",
     "renderRecentSection",
     "shouldInjectRecent"
   ],
-  "host/runtime/refine.js": [
-    "ingestRaw",
-    "noteMissingOwner",
-    "queueRefine"
+  "host/runtime/segment-anchor.js": [
+    "BANNED_PHRASE_RE",
+    "DEFAULT_ANCHOR_TEXT",
+    "__resetAnchorForTest",
+    "computeAnchorForAgent",
+    "registerAnchorSegment",
+    "renderAnchorText"
   ],
   "host/runtime/segment-cache.js": [
     "SEGMENT_CACHE_MAX_AGE_MS",
@@ -363,6 +368,16 @@
   "host/runtime/segment-data-policy.js": [
     "registerDataPolicySegment"
   ],
+  "host/runtime/segment-diary.js": [
+    "registerDiarySegment",
+    "renderDiaryBlock"
+  ],
+  "host/runtime/segment-guard.js": [
+    "DEFAULT_MIND_GUARD",
+    "DEFAULT_STYLE_GUARD",
+    "registerGuardSegment",
+    "renderGuardBlock"
+  ],
   "host/runtime/segment-memory.js": [
     "registerMemorySegment"
   ],
@@ -376,6 +391,7 @@
     "registerPersonaSegment"
   ],
   "host/runtime/segment-purpose.js": [
+    "__resetPurposeDriveClockForTest",
     "registerPurposeSegment"
   ],
   "host/runtime/state.js": [
@@ -384,9 +400,6 @@
     "recentInjectBySession",
     "stickyRecallBySession",
     "turnCursorBySession"
-  ],
-  "host/runtime/tick.js": [
-    "tick"
   ],
   "host/runtime/turns.js": [
     "hasHumanInputThisTurn",
@@ -402,7 +415,8 @@
     "gateSoulSystemPrompt",
     "installSoulToolGate",
     "isSoulSessionContext",
-    "refreshSoulToolGate"
+    "refreshSoulToolGate",
+    "soulToolDenyList"
   ],
   "http/constants.js": [
     "API_PREFIX",
@@ -514,7 +528,6 @@
     "__stickyStatsForTest",
     "apply",
     "applyMoodDelta",
-    "cardsFor",
     "inject",
     "isFirstTurnOfSession",
     "name",
@@ -523,116 +536,31 @@
     "savePurposeState",
     "summarize"
   ],
-  "memory.js": [
-    "CLARITY_LABEL",
-    "CLARITY_ORDER",
-    "DAY_MS",
-    "DEFAULTS",
-    "KIND_LABEL",
-    "MEMORY_KINDS",
-    "MEMORY_VERSION",
-    "addRecord",
-    "applyDecay",
-    "classifyScope",
-    "compactCard",
-    "corruptInfoOf",
-    "createCard",
-    "daysSince",
-    "emotionScore",
-    "forgetRecord",
-    "isCardReadonly",
-    "loadCard",
-    "makeArchiver",
-    "mergeCards",
-    "normalizeCard",
-    "normalizeConfig",
-    "normalizeKind",
-    "ownerImportant",
-    "readCardQuietly",
-    "recall",
-    "recallArchived",
-    "recallQueryTerms",
-    "redact",
-    "relatedScore",
-    "renderCard",
-    "renderRecallOnly",
-    "renderRecalledBlock",
-    "saveCard",
-    "scoreRecord",
-    "setPinned",
-    "status",
-    "targetClarity",
-    "touchRecords"
-  ],
-  "memory/card-io.js": [
-    "corruptInfoOf",
-    "isCardReadonly",
-    "loadCard",
-    "makeArchiver",
-    "readCardQuietly",
-    "recallArchived",
-    "saveCard"
-  ],
-  "memory/card.js": [
-    "createCard",
-    "legacyKindOf",
-    "mergeCards",
-    "normalizeCard"
-  ],
-  "memory/config.js": [
-    "normalizeConfig"
-  ],
-  "memory/constants.js": [
-    "CLARITY_LABEL",
-    "CLARITY_ORDER",
-    "DAY_MS",
-    "DEFAULTS",
-    "KIND_LABEL",
-    "MEMORY_KINDS",
-    "MEMORY_VERSION",
-    "normalizeKind",
-    "revOf"
-  ],
-  "memory/mutation.js": [
-    "addRecord",
-    "applyDecay",
-    "classifyScope",
-    "compactCard",
-    "daysSince",
-    "forgetRecord",
-    "setPinned",
-    "touchRecords"
-  ],
-  "memory/recall.js": [
-    "recall",
-    "recallQueryTerms",
-    "relatedScore"
-  ],
-  "memory/render.js": [
-    "recordLine",
-    "renderCard",
-    "renderRecallOnly",
-    "renderRecalledBlock",
-    "status"
-  ],
-  "memory/scoring.js": [
-    "ownerImportant",
-    "scoreRecord",
-    "targetClarity"
-  ],
-  "memory/signals.js": [
-    "CONFLICT_RE",
-    "EPHEMERAL_RE",
-    "FACT_RE",
-    "FIRST_RE",
-    "PROMISE_RE",
-    "SELF_RE",
-    "clamp",
-    "dateKey",
-    "emotionScore",
-    "iso",
-    "redact",
-    "timeOf"
+  "md-memory.js": [
+    "DEFAULT_TOPIC",
+    "INDEX_NAME",
+    "MAX_ENTRY_CHARS",
+    "MAX_INDEX_LINES",
+    "MAX_TOPIC_BYTES",
+    "cleanTopicName",
+    "deleteMemoryTopic",
+    "entryId",
+    "forgetMemory",
+    "listMemoryEntries",
+    "listMemoryFiles",
+    "maintainIndex",
+    "memoryLines",
+    "memoryMdDir",
+    "memorySignature",
+    "memoryStatsOf",
+    "queryTerms",
+    "readMemory",
+    "readMemoryFile",
+    "relatedLines",
+    "renderMemoryIndexBlock",
+    "updateMemoryIndex",
+    "writeMemoryEntry",
+    "writeMemoryFile"
   ],
   "mood.js": [
     "DIMS",
@@ -795,6 +723,7 @@
     "isSafeLocalName",
     "localPersonaPath",
     "mergeSections",
+    "noteMissingOwner",
     "resolveSources",
     "splitSections",
     "storedProjectPersonaPath",
@@ -828,11 +757,9 @@
     "sharesPhrase",
     "summarize"
   ],
-  "refine.js": [
-    "buildRefineSystem",
-    "buildRefineUser",
-    "parseRefined",
-    "refineCandidates"
+  "redact.js": [
+    "redact",
+    "redactMultiline"
   ],
   "retention.js": [
     "DAY_MS",
@@ -858,19 +785,11 @@
     "loadConfig",
     "moodCache",
     "mtimeOf",
+    "normalizeConfig",
     "purposeState",
     "resetCaches",
     "saveConfig",
     "savePurposeState"
-  ],
-  "state/cards.js": [
-    "cardsFor",
-    "globalCard",
-    "memoryHealth",
-    "projectCard",
-    "saveGlobalCard",
-    "saveProjectCard",
-    "writeMemory"
   ],
   "state/file-cache.js": [
     "clearAll",
@@ -878,11 +797,6 @@
     "mtimeOf",
     "readThrough",
     "settle"
-  ],
-  "state/maintain.js": [
-    "maintain",
-    "pickRecentMaterials",
-    "writeAutoMemories"
   ],
   "state/mood-state.js": [
     "allMoodStates",
@@ -895,42 +809,25 @@
     "resetMood",
     "saveMoodState"
   ],
-  "state/render.js": [
-    "memoryStats",
-    "renderMemoryBlock",
-    "renderMemoryBlockRecalled"
-  ],
   "store.js": [
     "CONFIG_FILE",
     "DEFAULT_CONFIG",
     "PURPOSE_FILE",
     "allMoodStates",
     "applyMoodDelta",
-    "cardsFor",
     "decayMoodFor",
-    "globalCard",
     "loadConfig",
-    "maintain",
-    "memoryHealth",
-    "memoryStats",
     "migrateMoodFiles",
     "moodState",
     "moodStats",
-    "normalizeCard",
-    "projectCard",
+    "normalizeConfig",
     "pullDrivesByEmotion",
     "purposeState",
-    "renderMemoryBlock",
-    "renderMemoryBlockRecalled",
     "resetCaches",
     "resetMood",
     "saveConfig",
-    "saveGlobalCard",
     "saveMoodState",
-    "saveProjectCard",
-    "savePurposeState",
-    "writeAutoMemories",
-    "writeMemory"
+    "savePurposeState"
   ],
   "tone.js": [
     "TONE_DEFAULT_EVERY",
@@ -947,6 +844,7 @@
     "registerGoalTool",
     "registerMemoryTool",
     "registerNoteTool",
+    "setExcerptAllowedCwds",
     "setFallbackCwd"
   ]
 }

@@ -39,7 +39,7 @@ process.env.DSH_HOME = sandbox
 const diary = await import('../lib/diary.js')
 const paths = await import('../lib/paths.js')
 const store = await import('../lib/store.js')
-const { normalizeConfig } = await import('../lib/memory.js')
+const { normalizeConfig } = await import('../lib/store.js')
 const { LOG_FILE } = await import('../lib/env.js')
 const { handleGetSelfList, handlePostSelfSave } = await import('../lib/http/routes/self.js')
 
@@ -185,7 +185,7 @@ console.log('⑤ 注入：最近 N 天、每条截 selfInjectChars 字')
   writeSelfEntry(yesterday, longText)
 
   const section = renderSelfSection({ selfInjectDays: 3, selfInjectChars: 100 }, DAY)
-  ok(section.startsWith('### 最近几次心里话'), '注入段标题是「最近几次心里话」')
+  ok(section.startsWith('前些天写下的：'), '注入段标题是第一人称自然叙述')
   ok(section.includes(today) && section.includes(yesterday), '最近两天都在')
   const lines = section.split('\n').filter((line) => line.startsWith(today) || line.startsWith(yesterday))
   eq(lines.length, 2, '两天各一行')

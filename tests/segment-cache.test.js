@@ -186,7 +186,7 @@ console.log('⑨ 真实 soul:persona / soul:memory 段')
   writeFileSync(join(sandbox, 'AGENT.md'), '# 你是谁\n测试用搭子，名字叫糖糖。\n', 'utf8')
 
   const store = await import('../lib/store.js')
-  const memoryMod = await import('../lib/memory.js')
+  const mdMem = await import('../lib/md-memory.js')
   const mod = await import('../lib/index.js')
   const { pushEcho } = await import('../lib/core/echo.js')
 
@@ -207,7 +207,6 @@ console.log('⑨ 真实 soul:persona / soul:memory 段')
   }
 
   store.saveConfig({ enabled: true, memoryEnabled: true, memoryRecall: false, notesEnabled: false, purposeEnabled: false, diaryEnabled: false })
-  store.saveGlobalCard(memoryMod.normalizeCard({ scope: 'global', records: [] }))
 
   const ctx = makeCtx()
   mod.apply(ctx)
@@ -231,11 +230,10 @@ console.log('⑨ 真实 soul:persona / soul:memory 段')
   // 记忆：先建立一次缓存，再写入，下一轮必须看得见
   const memory1 = memorySegment.text({ agent })
   ok(typeof memory1 === 'string', '记忆段返回字符串')
-  const write = store.writeMemory({
+  const write = mdMem.writeMemoryEntry({
     cwd: '',
-    scope: 'global',
-    input: { text: '缓存测试专用：她刚写下的这条一定要在下一轮出现', source: 'test' },
-    config: store.loadConfig()
+    topic: '缓存测试',
+    text: '缓存测试专用：她刚写下的这条一定要在下一轮出现'
   })
   ok(write.ok === true, '写记忆成功')
   events.push(assistantEvent(5, '好，我记下了。'))
@@ -246,7 +244,7 @@ console.log('⑨ 真实 soul:persona / soul:memory 段')
   pushEcho(sessionId, '回声测试：刚记下的那条回执')
   events.push(assistantEvent(6, '记好了。'))
   const memory3 = memorySegment.text({ agent })
-  ok(memory3.startsWith('## 刚记下的'), '有回声的一轮：回声段在最前面（绕开了缓存）')
+  ok(memory3.startsWith('我记得刚说过：'), '有回声的一轮：回声段在最前面（绕开了缓存）')
   ok(memory3.includes('回声测试'), '回声内容在场')
   events.push(assistantEvent(7, '还有别的吗？'))
   const memory4 = memorySegment.text({ agent })

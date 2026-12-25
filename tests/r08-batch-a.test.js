@@ -32,44 +32,21 @@ function eq(actual, expected, name) {
 
 const { ensureDirs } = await imp('paths.js')
 ensureDirs()
-const memory = await imp('memory.js')
+const mdMem = await imp('md-memory.js')
 
 // ---------------------------------------------------------------------------
-console.log('① P2-12 · 坏卡不能因为「看一眼」就被挪走')
-// ---------------------------------------------------------------------------
-{
-  const file = join(sandbox, 'agents', 'broken-card.json')
-  writeFileSync(file, '{ 这不是合法 JSON', 'utf8')
-
-  const quiet = memory.readCardQuietly(file)
-  eq(quiet, null, '无副作用读：坏文件返回 null')
-  ok(existsSync(file), '文件还在原地（没有被改名）')
-  const siblings = (() => {
-    try {
-      return readFileSync(file, 'utf8')
-    } catch {
-      return ''
-    }
-  })()
-  ok(siblings.includes('这不是合法 JSON'), '内容也没被动过')
-
-  // 对照组：loadCard（真正的加载路径）仍然要抢救现场
-  const rescued = memory.loadCard(file)
-  eq(rescued, null, 'loadCard 同样返回 null')
-  ok(!existsSync(file), 'loadCard 会把坏卡挪走（这是加载路径该做的事）')
-}
-
-// ---------------------------------------------------------------------------
-console.log('② 合并路径不再调用会 parkCorrupt 的 loadCard')
+console.log('① md 记忆非法文件名/不存在文件读取安全返回错误，不碰磁盘')
 // ---------------------------------------------------------------------------
 {
-  const cardsSrc = readFileSync(join(root, 'lib', 'state', 'cards.js'), 'utf8')
-  ok(cardsSrc.includes('readCardQuietly'),
-    'cards.js 用了无副作用读（合并 + 写后回读都走它）')
-  // 允许 loadCard 只出现在 loadCached 的加载参数里；合并路径必须是 readCardQuietly
-  ok(!cardsSrc.includes('const disk = loadCard('), '合并/回读路径不再用 loadCard')
-  ok((cardsSrc.match(/const disk = readCardQuietly\(file\)/g) ?? []).length === 2,
-    '两处读盘（合并 + 写后回读）都用无副作用读')
+  const cwd = join(sandbox, 'ws-read')
+  const bad = mdMem.readMemoryFile(cwd, '../../etc/passwd')
+  eq(bad.ok, false, '路径穿越文件名被拒绝（ok:false）')
+  const missing = mdMem.readMemoryFile(cwd, '不存在的主题')
+  eq(missing.ok, false, '不存在的文件返回 ok:false 而不是抛错')
+  const topic = mdMem.writeMemoryEntry({ cwd, topic: '笔记约定', text: '普通文本不走 JSON 解析' })
+  eq(topic.ok, true, '写入一个主题文件')
+  const back = mdMem.readMemoryFile(cwd, '笔记约定.md')
+  ok(back.ok && back.text.includes('普通文本不走 JSON 解析'), '原样读回主题 md 内容')
 }
 
 // ---------------------------------------------------------------------------

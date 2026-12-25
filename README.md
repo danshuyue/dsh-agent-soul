@@ -1,5 +1,7 @@
 # dsh-agent-soul
 
+> **0.12.0 架构变更提示（先看这条）**：自 `0.12.0` 起，记忆改为**工作区 `memory-md/` 下的 Markdown 主题文件 + `_index.md` 总索引**（`soul_memory` 读写，不衰减、不按轮自动提取、先归档再删除）；移除了数据边界（`<untrusted_data>`）与人格前置声明；人格全文进入 system 末尾（order 10200），并新增独立底线段 `soul:style-guard` 与轻量锚点 `soul:anchor`。下文涉及「记忆卡 / 重要度衰减 / 自动提取 / `memory/global.json` / 数据边界标签」的段落为 **0.11.0 及以前**的实现描述，尚未逐章重写，**准确行为以 [CHANGELOG.md](CHANGELOG.md) 的 `0.12.0` 条目为准**。
+
 > **版权与来源｜本项目是派生作品，不是原创。** 心情引擎、五张表情图与部分设置页布局派生自 [Yuuyuko-uu/dsh-feiyu-mood](https://github.com/Yuuyuko-uu/dsh-feiyu-mood)；记忆机制（会淡忘的长期记忆、召回去重、注入预算）设计借鉴自 [Yuuyuko-uu/dsh-fish-memory](https://github.com/Yuuyuko-uu/dsh-fish-memory) —— 两者原作者同为 **Yuuyuko-uu**，均适用《Yuuyuko-uu 插件许可 1.2》；目的机制借鉴 [Mieksido/surfcore](https://github.com/Mieksido/surfcore)（MIT，© 2026 Derpyu520 and qq-bridge / QSH contributors）。**完整许可原文、逐项来源与改动清单见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) 与 [LICENSES/](./LICENSES/)。**
 
 > 给 DSH 的 agent 一份**会忘事的记忆**、一套**会变的人格**、一份**会起伏的心情**，和一个**她自己写的笔记本**。

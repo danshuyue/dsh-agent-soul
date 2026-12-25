@@ -120,7 +120,7 @@ console.log('P2-15 · 令牌有效期与手动轮换')
 }
 
 // ---------------------------------------------------------------------------
-console.log('P2-17 · 混合宽度与零宽字符')
+console.log('P2-17 · 零宽字符与 BOM 清理（数据边界已移除，不再中和标签）')
 // ---------------------------------------------------------------------------
 {
   const cases = [
@@ -132,7 +132,8 @@ console.log('P2-17 · 混合宽度与零宽字符')
   ]
   for (const [name, evil] of cases) {
     const out = guard.neutralizeUntrusted(evil)
-    ok(!out.includes('</') && !out.includes('＜/'), `${name} 被中和`)
+    ok(!out.includes('\u200B') && !out.includes('\u200D') && !out.includes('\uFEFF'), `${name} 里的零宽字符/BOM 被清掉`)
+    eq(guard.wrapUntrusted('测试', evil), out, `${name} 直通包裹，不额外加边界标签`)
   }
   // 正常内容里的零宽字符也顺手清掉（不改变可读性）
   const clean = guard.neutralizeUntrusted('正常\u200B的\u200D话')
@@ -140,7 +141,7 @@ console.log('P2-17 · 混合宽度与零宽字符')
 }
 
 // ---------------------------------------------------------------------------
-console.log('P2-18 · echo 段先裁正文再包边界')
+console.log('P2-18 · echo 段先裁正文，直通注入不包边界')
 // ---------------------------------------------------------------------------
 {
   const inject = await imp('host/runtime/inject.js')
@@ -149,10 +150,8 @@ console.log('P2-18 · echo 段先裁正文再包边界')
   for (let i = 0; i < 12; i += 1) items.push({ text: `第 ${i} 条很长很长很长的记忆内容，`.repeat(20) })
   const section = inject.renderEchoSection(items)
   ok(section.length <= 600, `输出不超预算（${section.length} 字）`)
-  const tag = guard.BOUNDARY_TAG
-  ok(section.trimEnd().endsWith(`</${tag} nonce="`) || /<\/untrusted_data nonce="[0-9a-f]{12}">$/.test(section.trimEnd()),
-    '闭合标签完整（没有被切在中间）')
-  ok(section.includes(`<${tag}`), '开标签在')
+  ok(section.startsWith('我记得刚说过：'), '回声标题是第一人称自然叙述')
+  ok(!section.includes('<untrusted_data'), '不再包数据边界标签')
   // 正文里的省略号说明确实截断过
   ok(section.includes('…'), '超长正文被截断并留了省略号')
 }

@@ -34,24 +34,11 @@ const sandbox = mkdtempSync(join(tmpdir(), 'soul-inject-'))
 process.env.DSH_HOME = sandbox
 mkdirSync(join(sandbox, 'agents', 'memory', 'projects'), { recursive: true })
 
-const memory = await import('../lib/memory.js')
 const store = await import('../lib/store.js')
-const extract = await import('../lib/extract.js')
-
-const { DEFAULTS, addRecord, createCard, normalizeConfig, recall, renderCard, setPinned } = memory
-const now = Date.now()
-
-/** 造一张卡：records 直接给入参，方便控制 clarity / kind / pinned。 */
-function cardOf(scope, specs) {
-  const card = createCard(scope)
-  for (const spec of specs) {
-    const result = addRecord(card, { text: spec.text, source: 'test', ...spec }, normalizeConfig({}), spec.createdAt ?? now)
-    if (spec.clarity !== undefined) result.record.clarity = spec.clarity
-    if (spec.pinned === true) setPinned(card, result.record.id, true)
-    if (spec.isInitial === true) result.record.isInitial = true
-  }
-  return card
-}
+const extract = await import('../lib/event-text.js')
+const mdMem = await import('../lib/md-memory.js')
+const { DEFAULTS } = await import('../lib/config-defaults.js')
+const { normalizeConfig } = store
 
 console.log('配置默认值（2026-10-30）：')
 {
@@ -72,143 +59,48 @@ console.log('配置默认值（2026-10-30）：')
   eq(store.DEFAULT_CONFIG.injectMaxChars, DEFAULTS.injectMaxChars, '预算默认值只有一处（store 引用 memory.DEFAULTS）')
 }
 
-console.log('中文 bigram 召回（2026-10-30）：')
+console.log('md 关键词检索（整词 + 中文二字滑窗）：')
 {
-  const card = cardOf('global', [
-    { text: '树树想明年打蓝桥杯嵌入式赛道试试', importance: 70, kind: 'preference' },
-    { text: '树树的电脑是 ThinkPad，装的是 VS Code', importance: 55, kind: 'fact' },
-    { text: '今天晚饭是牛肉丸子汤', importance: 20, kind: 'event' }
-  ])
-  eq(recall(card, '蓝桥杯嵌入式').length, 1, '整句不在原文里，bigram 也能召回（蓝桥/桥杯/杯嵌/嵌入/入式）')
-  eq(recall(card, '蓝桥杯嵌入式')[0].record.text.includes('蓝桥杯'), true, '召回的正是那条')
-  eq(recall(card, 'ThinkPad').length, 1, '拉丁词照旧按空白切、长度≥2 才留')
-  eq(recall(card, 'ThinkPad')[0].record.text.includes('ThinkPad'), true, '拉丁词命中的是那条')
-  eq(recall(card, '完全不存在的关键词组合').length, 0, '搜不到就是搜不到')
-  eq(recall(card, '').length, 0, '空查询返回空')
+  const cwd = join(sandbox, 'ws-recall-md')
+  mdMem.writeMemoryEntry({ cwd, topic: '竞赛', text: '树树想明年打蓝桥杯嵌入式赛道试试' })
+  mdMem.writeMemoryEntry({ cwd, topic: '硬件', text: '树树的电脑是 ThinkPad，装的是 VS Code' })
+  mdMem.writeMemoryEntry({ cwd, topic: '饮食', text: '今天晚饭是牛肉丸子汤' })
 
-  // 单条 bigram 计分封顶：长文本不能靠碎片多刷分
-  const longQuery = '蓝桥杯嵌入式赛道备赛计划有点紧张'
-  const long = cardOf('global', [{ text: longQuery, importance: 0, kind: 'event', clarity: 'vivid' }])
-  const longHit = recall(long, longQuery)[0]
-  ok(longHit.gramHits > 10, `长查询的 bigram 命中数超过 10（${longHit.gramHits}）`)
-  // 整段命中 30 + 封顶后的 10 个 bigram 30 + vivid 10 = 70；
-  // 没封顶的话是 30 + 13*3 + 10 = 79
-  eq(longHit.score, 70, '计分只算前 10 个 bigram（没有随碎片数线性膨胀）')
+  const r1 = mdMem.readMemory(cwd, '蓝桥杯嵌入式')
+  ok(r1.items.length >= 1 && r1.items[0].text.includes('蓝桥杯'), '中文查询命中蓝桥杯条目')
+  ok(r1.text.includes('出处：竞赛.md'), 'readMemory 文本带出处文件名')
+  eq(mdMem.readMemory(cwd, 'ThinkPad').items.length, 1, '拉丁词 ThinkPad 命中对应条目')
+  eq(mdMem.readMemory(cwd, '').items.length, 0, '空查询返回空')
+  eq(mdMem.relatedLines(cwd, '完全不相关的词组合zzz').length, 0, '无关查询相关区为空')
 }
 
-console.log('相关区排序：持久事实不能被命中琐事挤下去（2026-10-30）：')
+console.log('md 索引注入与相关区开关（2026-12-25 口径）：')
 {
-  const card = cardOf('global', [
-    { text: '树树的目标是嵌入式工程师，蓝桥杯要打嵌入式赛道', importance: 62, kind: 'fact', clarity: 'fuzzy' },
-    { text: '昨天聊到蓝桥杯的时候他有点紧张', importance: 20, kind: 'event', clarity: 'vivid' }
-  ])
-  const ranked = recall(card, '蓝桥杯嵌入式')
-  eq(ranked.length, 2, '两条都命中')
-  eq(ranked[0].record.kind, 'fact', 'fact 排前面（clear 低也不让位给命中多的事件）')
+  const cwd = join(sandbox, 'proj-inject-md')
+  mdMem.writeMemoryEntry({ cwd, topic: '仓库约定', text: '这个仓库用 pnpm，别用 npm 装依赖' })
+  mdMem.writeMemoryEntry({ cwd, topic: '竞赛', text: '树树说蓝桥杯要报嵌入式赛道' })
+  mdMem.writeMemoryFile(cwd, '_index.md', '# 记忆索引\n\n## 置顶常驻\n- 我们的约定写在这里\n\n## 主题索引\n- [仓库约定](仓库约定.md) — 包管理约定\n- [竞赛](竞赛.md) — 比赛安排\n')
 
-  // 固定过的记忆命中时优先
-  const pinnedCard = cardOf('global', [
-    { text: '答应过树树一起把记忆注入改完', importance: 30, kind: 'promise', clarity: 'fuzzy', pinned: true },
-    { text: '随口说过记忆注入的事', importance: 80, kind: 'event', clarity: 'vivid' }
-  ])
-  // pinned 的定位 2026-11-04 变了，这条断言跟着改。
-  //
-  // 原来断言「pinned 命中时排最前」，靠的是 relatedScore 里的 +60。但 pinned 一定被
-  // sectionize 放进 anchors 分区，而 anchors 属于固定区 —— 在相关区之前就已经无条件
-  // 全文注入了，pushRecord 的 used 集合还会把它从相关区剔掉。于是那 +60 的唯一效果
-  // 是让 pinned 条白占 recall 的候选名额（topK*3 的窗口），把真正相关的挤出去。
-  // 实测「我的 GitHub 账号是什么」就是这个死法：三条 pinned 把正确答案顶出了窗口。
-  //
-  // 所以现在断言两件事：pinned 仍然能被召回（去掉加分不等于搜不到），
-  // 以及它确实由固定区负责注入（下面「固定区照旧（永远不会忘的）」那条覆盖）。
-  const pinnedRanked = recall(pinnedCard, '记忆注入')
-  eq(pinnedRanked.length, 2, 'pinned 与普通条目都命中')
-  eq(pinnedRanked.some((x) => x.record.pinned === true), true, 'pinned 条目仍然被召回（不再靠加分抢位）')
-}
+  const offBlock = mdMem.renderMemoryIndexBlock(cwd, { query: '蓝桥杯要报什么赛道', maxChars: 2000, includeRelated: false })
+  ok(!offBlock.includes('刚刚聊到的相关记忆：'), 'memoryRecall:false（includeRelated=false）不带相关区')
+  ok(offBlock.includes('## 置顶常驻'), '_index.md 原文（含置顶常驻区）照旧注入')
+  ok(offBlock.includes('这些是我记住的事'), '第一人称自然引导文案在场')
+  ok(!offBlock.includes('untrusted_data'), '不包机器声明 / untrusted_data 边界')
 
-console.log('注入两段 + 开关等价性（2026-10-30）：')
-{
-  const cwd = join(sandbox, 'proj-inject')
-  const project = cardOf('project', [
-    { text: '这个仓库用 pnpm，别用 npm 装依赖', importance: 75, kind: 'fact' },
-    { text: '树树说蓝桥杯要报嵌入式赛道', importance: 66, kind: 'promise' }
-  ])
-  const global = cardOf('global', [
-    { text: '树树的目标是嵌入式工程师', importance: 80, kind: 'fact', isInitial: true },
-    { text: '树树喜欢喝冰美式，不加糖', importance: 60, kind: 'preference', pinned: true },
-    { text: '上周聊过蓝桥杯的备赛计划，挺紧张的', importance: 30, kind: 'event' }
-  ])
-  store.saveProjectCard(cwd, project)
-  store.saveGlobalCard(global)
+  const onBlock = mdMem.renderMemoryIndexBlock(cwd, { query: '蓝桥杯要报什么赛道', maxChars: 2000, includeRelated: true })
+  ok(onBlock.includes('刚刚聊到的相关记忆：') && onBlock.includes('蓝桥杯'), '开启相关区后能带出当句相关的蓝桥杯条目')
 
-  const offCfg = normalizeConfig({ memoryRecall: false })
-  const legacy = store.renderMemoryBlock(cwd, offCfg)
-  const recalledOff = store.renderMemoryBlockRecalled(cwd, offCfg, '蓝桥杯要报什么赛道')
-  eq(recalledOff, legacy, 'memoryRecall:false 与旧路径逐字节一致')
+  // 已在索引正文里出现过的整句不重复进相关区
+  const cwdDup = join(sandbox, 'ws-dup-md')
+  mdMem.writeMemoryEntry({ cwd: cwdDup, topic: '竞赛', text: '蓝桥杯嵌入式赛道已经报过名了' })
+  mdMem.writeMemoryFile(cwdDup, '_index.md', '# 索引\n- 蓝桥杯嵌入式赛道已经报过名了\n')
+  eq(mdMem.relatedLines(cwdDup, '蓝桥杯嵌入式赛道报名').length, 0, '索引里已列出的句子不在相关区重复出现')
 
-  const onCfg = normalizeConfig({ memoryRecall: true })
-  const recalledOn = store.renderMemoryBlockRecalled(cwd, onCfg, '蓝桥杯要报什么赛道')
-  ok(recalledOn.includes('## 和这句话有关的'), '开启后有相关区')
-  ok(recalledOn.includes('蓝桥杯'), '相关区召回了跟这句话有关的那条')
-  ok(recalledOn.includes('## 我们的开始'), '固定区照旧（我们的开始）')
-  ok(recalledOn.includes('## 永远不会忘的'), '固定区照旧（永远不会忘的）')
-
-  // 内容层面的超集：新模式里出现的每条记录原文，旧模式里都有（类型标记是新增前缀）
-  const texts = [...project.records, ...global.records].map((r) => r.text)
-  const missing = texts.filter((text) => recalledOn.includes(text) && !legacy.includes(text))
-  eq(missing, [], '旧模式是完整超集（新模式展示的每条原文旧模式都有）')
-
-  // 项目卡和全局卡一起打分、按 text 去重：同一句话只出现一次
-  const dupCwd = join(sandbox, 'proj-dup')
-  const dupText = '树树想打蓝桥杯嵌入式赛道'
-  store.saveProjectCard(dupCwd, cardOf('project', [{ text: dupText, importance: 70, kind: 'preference' }]))
-  store.saveGlobalCard(cardOf('global', [{ text: dupText, importance: 70, kind: 'preference' }]))
-  const dupBlock = store.renderMemoryBlockRecalled(dupCwd, onCfg, '蓝桥杯嵌入式')
-  eq(dupBlock.split(dupText).length - 1, 1, '项目卡 + 全局卡同一条只注入一次（按 text 去重）')
-
-  // 取不到 query → 退回整卡，不注入空段
-  eq(store.renderMemoryBlockRecalled(cwd, onCfg, ''), store.renderMemoryBlock(cwd, onCfg), 'query 为空退回整卡渲染')
-  eq(store.renderMemoryBlockRecalled(cwd, onCfg, '   '), store.renderMemoryBlock(cwd, onCfg), 'query 只有空白也退回整卡')
-}
-
-console.log('固定区在硬预算内裁剪并留下可见提示（2026-12-16 整改）：')
-{
-  const cwd = join(sandbox, 'proj-tiny')
-  const longInitial = `我们的开始：${'第一次聊天'.repeat(30)}`
-  const longPinned = `永远不会忘的：${'答应过的事'.repeat(30)}`
-  store.saveProjectCard(cwd, createCard('project'))
-  store.saveGlobalCard(cardOf('global', [
-    { text: longInitial, importance: 90, kind: 'event', isInitial: true },
-    { text: longPinned, importance: 90, kind: 'promise', pinned: true },
-    { text: '树树想打蓝桥杯嵌入式赛道', importance: 40, kind: 'preference' }
-  ]))
-
-  // 预算压到下限 400：固定区超出时按固定区预算裁剪，总长仍不超过硬预算
-  const tiny = store.renderMemoryBlockRecalled(cwd, normalizeConfig({ injectMaxChars: 400 }), '蓝桥杯')
-  ok(tiny.length <= 400, `总长不超过 injectMaxChars（实际 ${tiny.length} / 400）`)
-  ok(tiny.includes('这轮没放下'), '固定区被裁时留下「还有 N 条这轮没放下」提示')
-}
-
-console.log('兜底回填：预算用满但不超（2026-10-30）：')
-{
-  const cwd = join(sandbox, 'proj-fill')
-  const specs = []
-  for (let i = 0; i < 60; i += 1) {
-    specs.push({ text: `最近记得的琐事第 ${i} 条：${'日常'.repeat(6)}`, importance: 30, kind: 'event', clarity: 'clear' })
-  }
-  specs.push({ text: '树树的目标是嵌入式工程师', importance: 80, kind: 'fact' })
-  store.saveProjectCard(cwd, createCard('project'))
-  store.saveGlobalCard(cardOf('global', specs))
-
-  const cfg = normalizeConfig({ memoryRecall: true, injectMaxChars: 1200 })
-  const block = store.renderMemoryBlockRecalled(cwd, cfg, '随便说点什么')
-  // 末尾那句「觉得该记住的…」和旧路径一样挂在预算之外，比较时把它剥掉
-  const body = block.split('\n\n觉得该记住的')[0]
-  ok(body.length <= 1200, `回填不超过预算（实际 ${body.length} / 1200）`)
-  ok(body.length > 300, `回填有内容（实际 ${body.length} 字，回填自身上限 300）`)
-  // 回填只占 300 字，不再把 1200 的主预算吃满 —— 这正是整改要的「固定 + 相关优先」。
-  ok(body.length < 900, `回填不再吃光预算（实际 ${body.length}）`)
-  ok(block.includes('## 最近记得的') || block.includes('## 关于你的事'), '回填用的是现有分区（最近记得的 / 关于你的事）')
+  // 预算上限
+  const longIdx = '# 索引\n' + '- ' + '长'.repeat(30) + '\n'.repeat(40)
+  mdMem.writeMemoryFile(cwdDup, '_index.md', longIdx)
+  const capped = mdMem.renderMemoryIndexBlock(cwdDup, { query: '', maxChars: 600 })
+  ok(capped.length <= 600, 'renderMemoryIndexBlock 总长不超 maxChars（实际 ' + capped.length + '）')
 }
 
 console.log('取当前用户消息（2026-10-30）：')

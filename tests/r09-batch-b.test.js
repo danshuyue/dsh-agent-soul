@@ -126,23 +126,17 @@ console.log('P2-5 · readRecentChat 结果缓存与失效')
 }
 
 // ---------------------------------------------------------------------------
-console.log('P2-8 · drives 没变就不写 purpose.json')
+console.log('P2-8 · deriveDrives 驱动随时间向基线衰减（纯函数）')
 // ---------------------------------------------------------------------------
 {
-  const { maintain } = await imp('state/maintain.js')
-  const store = await imp('store.js')
-  // P2-1 那一段删过 agents 目录（测自愈），这里重新铺一次
   ensureDirs()
-  const cfg = store.loadConfig()
-  maintain('', cfg)
-  const file = store.PURPOSE_FILE()
-  ok(existsSync(file), '第一次维护写了 purpose.json')
-  const before = statSync(file).mtimeMs
-
-  await new Promise((r) => setTimeout(r, 30))
-  maintain('', cfg)
-  const after = statSync(file).mtimeMs
-  eq(after, before, 'drives 没变时不再重复写盘（旧实现每回合都写）')
+  const { deriveDrives, BASE_DRIVES } = await imp('purpose.js')
+  const now = Date.now()
+  const before = deriveDrives({ drives: { ...BASE_DRIVES, curiosity: 0.95 }, drivesAt: now - 60 * 60 * 1000, now, materials: [] })
+  ok(before.drives.curiosity < 0.95 && before.drives.curiosity > BASE_DRIVES.curiosity,
+    '过 1 小时 curiosity 向基线回落但仍高于基线')
+  const noMaterials = deriveDrives({ drives: BASE_DRIVES, drivesAt: now - 3600_000, now, materials: [] })
+  ok(Math.abs(noMaterials.drives.care - BASE_DRIVES.care) < 1e-9, 'materials 为空时不从记忆库挖素材刺激')
 }
 
 console.log('')

@@ -1,12 +1,9 @@
 /**
- * 契约回归 · 写盘失败不能报成功（2026-11-06 P10 从 _review-tmp 探针固化）
+ * 契约回归 · 写盘失败不能报成功（2026-12-25 md 记忆口径）
  *
- * 这是 2026-11-05「半修 bug」的正条：writeMemory 压根没接 saveCard 的结果，
- * 工具照回「记住了」，缓存又被无条件清掉 —— 记录同时不在磁盘和内存。
- * 原探针只打印结论，这里改成真断言；把 store.js 改回去就会红。
- *
- * 故障注入用 paths.__setAtomicWriteFailureForTest（S3 起 tmp 名带 UUID，
- * 早期「预建同名目录」的做法已失效），等价磁盘满 / 权限丢失，不破坏已有数据。
+ * 注入 atomicWrite 失败（等价磁盘满 / 权限丢失），验证：
+ *   ① 正常 md 写入落盘；② 底层写入函数看见失败并带回原因；
+ *   ③ soul_memory 工具对外回 ok:false；④ 原文件逐字节未损坏；⑤ 恢复后可重试成功。
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -31,53 +28,44 @@ function eq(actual, expected, name) {
 }
 
 try {
-  mkdirSync(join(HOME, 'agents', 'memory'), { recursive: true })
-  const store = await imp('store.js')
+  mkdirSync(join(HOME, 'agents'), { recursive: true })
+  const mdMem = await imp('md-memory.js')
   const { registerMemoryTool } = await imp('tool.js')
-  const { globalMemoryPath, __setAtomicWriteFailureForTest } = await imp('paths.js')
+  const { __setAtomicWriteFailureForTest } = await imp('paths.js')
 
-  const file = globalMemoryPath()
-  const diskCount = () => {
-    if (!existsSync(file)) return 0
-    return JSON.parse(readFileSync(file, 'utf8')).records.length
-  }
+  const cwd = join(HOME, 'ws-probe')
+  const topicFile = join(cwd, 'memory-md', '日常.md')
+  const diskText = () => (existsSync(topicFile) ? readFileSync(topicFile, 'utf8') : '')
 
   let def = null
   registerMemoryTool({ tools: { register: (d) => { def = d; return () => {} } } })
   ok(typeof def?.execute === 'function', 'soul_memory 工具注册成功')
 
   console.log('\n① 对照组：正常写入必须落盘')
-  const normal = await def.execute({ action: 'write', text: '对照组：一条正常的记忆' }, {})
+  const normal = await def.execute({ action: 'write', topic: '日常', text: '对照组：一条正常的记忆' }, { cwd })
   eq(normal.ok, true, '工具回 ok:true')
-  eq(diskCount(), 1, '磁盘上有 1 条记录')
+  ok(diskText().includes('对照组：一条正常的记忆'), '磁盘主题文件里有这 1 条记录')
 
   console.log('\n② 注入写盘失败（模拟磁盘满 / 权限丢失）')
+  const beforeFault = diskText()
   __setAtomicWriteFailureForTest(() => ({ ok: false, error: '模拟磁盘满（探针注入）' }))
-  eq(existsSync(file), true, '已有记忆卡未被破坏')
-  eq(diskCount(), 1, '注入前盘上仍是 1 条')
 
-  const direct = store.saveGlobalCard(store.globalCard())
-  eq(direct.ok, false, '底层 saveGlobalCard 能看见失败')
-  ok(String(direct.error).includes('模拟磁盘满'), '失败原因带得回来')
+  const direct = mdMem.writeMemoryEntry({ cwd, topic: '日常', text: '底层直写的一条' })
+  eq(direct.ok, false, '底层 writeMemoryEntry 能看见失败')
+  ok(String(direct.error ?? direct.reason).includes('模拟磁盘满'), '失败原因带得回来')
 
-  console.log('\n③ 对外链路不能骗调用方（P0-4）')
-  const text = '写盘失败时这条绝不能被报成「记住了」'
-  const viaStore = store.writeMemory({ scope: 'global', input: { text, source: 'probe', isOwner: true, isPrivate: true } })
-  eq(viaStore.ok, false, '★ writeMemory 回 ok:false')
-  const viaTool = await def.execute({ action: 'write', text: text + '（工具层）' }, {})
+  console.log('\n③ 对外链路不能骗调用方')
+  const viaTool = await def.execute({ action: 'write', topic: '日常', text: '写盘失败时这条绝不能被报成记住了（工具层）' }, { cwd })
   eq(viaTool.ok, false, '★ soul_memory 工具回 ok:false（不再说「记住了」）')
 
-  console.log('\n④ 数据既不能丢、也不能被半截写污染')
-  eq(diskCount(), 1, '磁盘记录数仍是 1（两次失败写入都没落盘）')
-  const fresh = store.globalCard()
-  ok(fresh.records.length >= 2, `缓存保住了改动（现有 ${fresh.records.length} 条，≥2）`)
-  ok(fresh.records.some((r) => String(r.text).includes('写盘失败时这条')), '缓存里能找到刚写的第二条')
+  console.log('\n④ 数据不能被半截写污染')
+  eq(diskText(), beforeFault, '磁盘文件逐字节未变（失败写入没有落盘、没有截断）')
 
   console.log('\n⑤ 恢复后可重试')
   __setAtomicWriteFailureForTest(null)
-  const retried = store.saveGlobalCard(store.globalCard())
-  eq(retried.ok, true, '恢复后写盘成功')
-  ok(diskCount() >= 2, '攒下的改动最终落盘')
+  const retried = await def.execute({ action: 'write', topic: '日常', text: '恢复后重试的一条' }, { cwd })
+  eq(retried.ok, true, '恢复后工具写入成功')
+  ok(diskText().includes('恢复后重试的一条') && diskText().includes('对照组'), '新条目落盘且旧条目还在')
 } catch (error) {
   failed += 1
   console.error(`  ✗ 探针执行抛异常：${error instanceof Error ? `${error.message}\n${error.stack}` : String(error)}`)

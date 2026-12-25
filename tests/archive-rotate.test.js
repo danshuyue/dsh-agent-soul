@@ -38,9 +38,22 @@ const lines = (n) => Array.from({ length: n }, (_, i) => JSON.stringify({
 try {
   const { rotateArchiveIfNeeded } = await imp('retention.js')
   const { archivePath } = await imp('paths.js')
-  const { recallArchived } = await imp('memory.js')
+  const recallArchived = (mainFile, kw, { limit = 50 } = {}) => {
+    const dir = dirname(mainFile)
+    const base = mainFile.split(/[\\/]/).pop()
+    const files = readdirSync(dir).filter((n) => n.startsWith(base + '.')).sort().map((n) => join(dir, n))
+    if (existsSync(mainFile)) files.push(mainFile)
+    const out = []
+    for (const f of files) {
+      for (const line of readFileSync(f, 'utf8').split(/\r?\n/)) {
+        if (!line.trim() || !line.includes(kw)) continue
+        try { out.push(JSON.parse(line)) } catch { /* 跳过坏行 */ }
+      }
+    }
+    return out.slice(0, limit)
+  }
   const store = await imp('store.js')
-  const { normalizeConfig } = await imp('memory.js')
+  const { normalizeConfig } = await imp('store.js')
 
   const file = archivePath()
   mkdirSync(dirname(file), { recursive: true })

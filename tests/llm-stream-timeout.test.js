@@ -37,7 +37,6 @@ const lateRejections = []
 process.on('unhandledRejection', (reason) => lateRejections.push(String(reason)))
 
 const { consumeLlmStream, __llmStreamDefaultsForTest } = await import('../lib/core/llm-stream.js')
-const refine = await import('../lib/refine.js')
 const mood = await import('../lib/mood.js')
 const diary = await import('../lib/diary.js')
 const { LOG_FILE } = await import('../lib/env.js')
@@ -181,11 +180,6 @@ console.log('\n消费器 · 超时与「真取消」的边界：')
 console.log('\n各业务调用点 · 超时必须降级为 null：')
 {
   const hang = { async *stream() { await new Promise(() => {}); yield { type: 'text-delta', text: 'x' } } }
-  const r = await refine.refineCandidates(hang, fakeAgent, [{ text: '我不吃辣' }], { timeoutMs: short })
-  eq(r, null, 'refineCandidates：超时退回 null（调用方退回原话直存）')
-}
-{
-  const hang = { async *stream() { await new Promise(() => {}); yield { type: 'text-delta', text: 'x' } } }
   const noted = []
   const r = await mood.judgeMood(hang, fakeAgent, '在吗', '在的', '', { owner: '树树', judgeTimeoutMs: short }, (tag, msg) => noted.push(msg))
   eq(r, null, 'judgeMood：超时丢弃这一轮（沿用旧心情值）')
@@ -193,17 +187,7 @@ console.log('\n各业务调用点 · 超时必须降级为 null：')
 }
 // 2026-11-21 / 0.10.0：摘录主流程不再自己调 llm（写的人是绑定会话，兜底是规则化提取），
 // 所以原来这两条「日记 LLM 链路超时」的探针没有对象了 —— 直接删掉，不留下恒真的空壳。
-{
-  // 正常流不能因为重构而回归：happy path 至少跑一次。
-  const good = {
-    async *stream() {
-      yield { type: 'text-delta', text: '[{"text":"我不吃辣","importance":60}]' }
-      yield { type: 'finish', reason: { kind: 'stop' } }
-    }
-  }
-  const r = await refine.refineCandidates(good, fakeAgent, [{ text: '我不吃辣' }], { timeoutMs: 1000 })
-  ok(Array.isArray(r) && r.length === 1, 'refineCandidates：正常流仍能解析出记忆条目')
-}
+// refine.js 已随旧卡引擎删除，业务超时点由上面的 judgeMood 超时用例覆盖。
 
 // ---------------------------------------------------------------------------
 console.log('\n收尾：')

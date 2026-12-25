@@ -50,7 +50,7 @@ try {
 
   const api = await imp('api.js')
   const store = await imp('store.js')
-  const { normalizeConfig } = await imp('memory.js')
+  const { normalizeConfig } = store
   const { diaryExcerptPath, diaryLegacyPath } = await imp('paths.js')
   const { writeExcerptFile } = await imp('diary.js')
 
@@ -129,8 +129,11 @@ try {
   for (const k of ['purposeEnabled', 'projectMemoryEnabled', 'globalPromoteImportance']) {
     ok(normalized[k] === store.DEFAULT_CONFIG[k], `${k} 归一后值不变`)
   }
-  const scopes = store.cardsFor('D:/tmp/demo-proj', { ...store.DEFAULT_CONFIG, projectMemoryEnabled: false }).map((c) => c.scope)
-  eq(scopes, ['global'], '关闭项目记忆后 cardsFor 只返回 global 卡')
+  const mdMem = await imp('md-memory.js')
+  const cwdA = join(HOME, 'ws-a'), cwdB = join(HOME, 'ws-b')
+  mdMem.writeMemoryEntry({ cwd: cwdA, topic: '约定', text: '只属于工作区 A 的记忆标记' })
+  eq(mdMem.readMemory(cwdB, '只属于工作区 A').items.length, 0, 'md 记忆按工作区目录隔离（cwdB 读不到 cwdA）')
+  eq(mdMem.readMemory(cwdA, '只属于工作区 A').items.length, 1, '工作区 A 自己的条目可读')
 } catch (error) {
   failed += 1
   console.error(`  ✗ 探针执行抛异常：${error instanceof Error ? `${error.message}\n${error.stack}` : String(error)}`)

@@ -31,7 +31,7 @@ function eq(actual, expected, name) {
 
 const paths = await import('../lib/paths.js')
 const store = await import('../lib/store.js')
-const memory = await import('../lib/memory.js')
+const memory = await import('../lib/store.js')
 const diary = await import('../lib/diary.js')
 const { planConversationPrune, pruneConversations, dateKeyOf, DAY_MS } = await import('../lib/retention.js')
 

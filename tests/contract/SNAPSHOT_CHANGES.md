@@ -106,3 +106,19 @@
 - 2026-12-16T11:49:16.620Z · exports.snapshot.json · 2026-12-16 soul 工具与提示词会话门控：新增 host/session-gate.js 模块及测试钩子导出，并补 agents 依赖
 
 - 2026-12-16T12:00:22.302Z · exports.snapshot.json · 2026-12-16 soul 会话门控改为配置项 gateSessionId（默认空=所有会话），移除硬编码 session id 与测试钩子，新增 refreshSoulToolGate 导出
+
+- 2026-12-25T05:46:37.289Z · exports.snapshot.json · 2026-12-25 人格完整注入与去出戏文案改造：移除数据边界与人格前置声明、改注入文案、人格 order 提到 10200、新增日记段与宿主段清洗；新增 clean-host-prompt.js/segment-diary.js 两个模块，快照按新契约刷新
+
+- 2026-12-25T05:46:37.438Z · behavior-golden.json · 2026-12-25 人格完整注入与去出戏文案改造：移除数据边界与人格前置声明、改注入文案、人格 order 提到 10200、新增日记段与宿主段清洗；新增 clean-host-prompt.js/segment-diary.js 两个模块，快照按新契约刷新
+
+- 2026-12-25T08:16:23.384Z · exports.snapshot.json · 2026-12-25 借鉴人格/衰减/防注入三问研究：新增 segment-guard.js（soul:style-guard 去机器味与自然语言防注入心智段）和 segment-anchor.js（soul:anchor 轻量人格锚点：compaction/客服腔/节拍触发+防轰炸）
+
+- 2026-12-25T09:35:22.826Z · exports.snapshot.json · 记忆模块替换为工作区 memory-md 文件记忆（方案乙索引、四动作 soul_memory、先归档后删），删除旧卡片/衰减/自动提炼引擎，新增全局 session/event 流水采集、复盘 targetCwd 白名单与分组预算
+
+- 2026-12-25T09:35:23.152Z · behavior-golden.json · 记忆模块替换为工作区 memory-md 文件记忆（方案乙索引、四动作 soul_memory、先归档后删），删除旧卡片/衰减/自动提炼引擎，新增全局 session/event 流水采集、复盘 targetCwd 白名单与分组预算
+
+- 2026-12-25T09:39:08.002Z · behavior-golden.json · 修复 memorySignature 中 const names 被重新赋值导致永远返回 empty 的 TypeError 真 bug，手改内容哈希签名检测由 false 恢复为 true
+
+- 2026-12-25T10:52:53.950Z · exports.snapshot.json · soul_memory 闭环补齐：read 支持按 topic 读整篇原文与 _index（query 检索纳入主题名与非列表段落），新增 update_index 维护置顶与指针措辞（150 行上限+写后方案乙兜底+多行脱敏），forget 整主题额外归档完整文件原文防非列表段落丢失
+
+- 2026-12-25T10:52:54.220Z · behavior-golden.json · soul_memory 闭环补齐：read 支持按 topic 读整篇原文与 _index（query 检索纳入主题名与非列表段落），新增 update_index 维护置顶与指针措辞（150 行上限+写后方案乙兜底+多行脱敏），forget 整主题额外归档完整文件原文防非列表段落丢失

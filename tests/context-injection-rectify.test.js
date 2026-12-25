@@ -27,8 +27,9 @@ process.env.TZ = 'UTC'
 mkdirSync(join(sandbox, 'agents', 'memory', 'projects'), { recursive: true })
 writeFileSync(join(sandbox, 'AGENT.md'), '# 你是谁\n整改测试搭子 SEGMENT_ANCHOR，提到 {{user}}。\n', 'utf8')
 
-const memory = await import('../lib/memory.js')
 const store = await import('../lib/store.js')
+const memory = { normalizeConfig: store.normalizeConfig }
+const mdMem = await import('../lib/md-memory.js')
 const paths = await import('../lib/paths.js')
 const purpose = await import('../lib/purpose.js')
 const diag = await import('../lib/diary.js')
@@ -39,16 +40,7 @@ const mod = await import('../lib/index.js')
 
 const NOW = Date.now()
 
-function cardOf(scope, specs) {
-  const card = memory.createCard(scope, NOW)
-  for (const spec of specs) {
-    const result = memory.addRecord(card, { text: spec.text, source: 'test', ...spec }, memory.normalizeConfig({}), spec.createdAt ?? NOW)
-    if (spec.clarity !== undefined) result.record.clarity = spec.clarity
-    if (spec.pinned === true) result.record.pinned = true
-    if (spec.isInitial === true) result.record.isInitial = true
-  }
-  return card
-}
+
 
 console.log('P1 默认预算值：')
 {
@@ -62,44 +54,19 @@ console.log('P1 默认预算值：')
   eq(cfg.memoryRecentInjectMaxChars, 600, '「最近」独立预算 600')
 }
 
-console.log('\nP1 相关区条数 / 每行长度 / 总预算：')
+console.log('\nP1 md 相关区 Top K 与总预算：')
 {
-  const specs = []
+  const ws = join(sandbox, 'ws-rectify-md')
   for (let i = 0; i < 8; i += 1) {
-    specs.push({ text: `谐振测试第 ${i} 条：这是一个足够长的记忆描述，用来验证相关区的每行截断上限`, kind: 'fact', importance: 80 })
+    mdMem.writeMemoryEntry({ cwd: ws, topic: '谐振', text: '谐振测试第 ' + i + ' 条：验证相关区条数上限的足够长描述内容' })
   }
-  const card = cardOf('global', specs)
-  const cfg = memory.normalizeConfig({})
-  const block = memory.renderRecalledBlock([card], { config: cfg, now: NOW, query: '谐振测试' })
-  ok(block.length <= cfg.injectMaxChars, `总长 ≤ injectMaxChars（${block.length}/${cfg.injectMaxChars}）`)
-  const related = block.split('## 和这句话有关的\n')[1]?.split('\n\n')[0] ?? ''
-  const lines = related.split('\n').filter((line) => line.startsWith('- '))
-  ok(lines.length === 5, `相关区条数 = topK（实际 ${lines.length}）`)
-  ok(lines.every((line) => line.length <= 64), '相关区每行 ≤ 64 字')
-}
-
-console.log('\nP1 固定区有独立上限、回填不超过 300：')
-{
-  const pins = []
-  for (let i = 0; i < 20; i += 1) {
-    pins.push({ text: `被保护记忆 ${i}：${'长期约定'.repeat(20)}`, kind: 'promise', importance: 90, pinned: true })
-  }
-  const fixedCard = cardOf('global', pins)
-  const fixedCfg = memory.normalizeConfig({ injectMaxChars: 3000, memoryFixedMaxChars: 400, memoryBackfillMaxChars: 0 })
-  const fixedBlock = memory.renderRecalledBlock([fixedCard], { config: fixedCfg, now: NOW, query: '完全无关' })
-  ok(fixedBlock.length <= 3000, '固定区裁剪后总长也不超预算')
-  ok(fixedBlock.length < 700, `固定区自身被 memoryFixedMaxChars 限制（实际 ${fixedBlock.length} 字）`)
-  ok(fixedBlock.includes('这轮没放下'), '被裁的固定记忆有可见提示')
-
-  const many = []
-  for (let i = 0; i < 40; i += 1) {
-    many.push({ text: `兜底条目 ${i}：${'日常琐事'.repeat(8)}`, kind: 'event', importance: 40, clarity: 'clear' })
-  }
-  const fillCard = cardOf('global', many)
-  const fillCfg = memory.normalizeConfig({ injectMaxChars: 2000, memoryBackfillMaxChars: 300 })
-  const fillBlock = memory.renderRecalledBlock([fillCard], { config: fillCfg, now: NOW, query: '完全不相关的话题' })
-  ok(fillBlock.length < 600, `回填被压到 300 字量级（实际 ${fillBlock.length} 字）`)
-  ok(fillBlock.includes('## 关于你的事') || fillBlock.includes('## 最近记得的'), '回填仍然来自既有分区')
+  mdMem.writeMemoryFile(ws, '_index.md', '# 索引\n\n## 置顶常驻\n\n## 主题索引\n- [谐振](谐振.md) — 谐振测试汇总\n')
+  const countRelated = (text) => (text.split('刚刚聊到的相关记忆：')[1] ?? '').split('\n').filter((l) => l.startsWith('- ')).length
+  const b5 = mdMem.renderMemoryIndexBlock(ws, { query: '谐振测试', maxChars: 2000, memoryRecallTopK: 5 })
+  ok(b5.length <= 2000, '总长 ≤ maxChars（' + b5.length + '）')
+  eq(countRelated(b5), 5, '相关区条数 = memoryRecallTopK(5)（实际 ' + countRelated(b5) + '）')
+  eq(countRelated(mdMem.renderMemoryIndexBlock(ws, { query: '谐振测试', maxChars: 2000, memoryRecallTopK: 1 })), 1, 'topK=1 只出 1 条相关')
+  eq(countRelated(mdMem.renderMemoryIndexBlock(ws, { query: '谐振测试', maxChars: 2000, memoryRecallTopK: 0 })), 1, 'topK=0 落到下限 1，没被 || 吞成默认')
 }
 
 console.log('\nP2 人格走 section：')
@@ -153,7 +120,6 @@ store.saveConfig({
   diaryEnabled: false,
   selfEnabled: false
 })
-store.saveGlobalCard(cardOf('global', []))
 paths.ensureDirs()
 
 const ctx = makeCtx()
@@ -162,7 +128,7 @@ const personaSection = ctx.__sections.find((s) => s.name === 'soul:persona')
 const personaContext = ctx.__contexts.find((s) => s.name === 'soul:persona')
 ok(personaSection !== undefined, '人格段注册到 systemPrompt.section')
 ok(personaContext === undefined, '人格段不再注册到 context（不双份注入）')
-eq(personaSection.order, 260, '人格段 order 260')
+eq(personaSection.order, 10200, '人格段 order 10200（贴近用户消息）')
 eq(personaSection.interpolate, false, '人格段 interpolate:false')
 
 const personaAgent = {
@@ -227,7 +193,7 @@ console.log('\nP4 记忆段接线：首轮有最近，第二轮无，31 分钟�
   pushUser(1, '最近测试第一句')
   const memorySegment = ctx.__contexts.find((s) => s.name === 'soul:memory')
   const first = memorySegment.text({ agent })
-  ok(first.includes('## 最近'), '首轮带「最近」')
+  ok(first.includes('最近想起来的：'), '首轮带「最近」')
   pushAssistant(2)
   pushUser(3, '最近测试第二句')
   const second = memorySegment.text({ agent })
@@ -240,30 +206,18 @@ console.log('\nP4 记忆段接线：首轮有最近，第二轮无，31 分钟�
   const lastState = stateMod.recentInjectBySession.get('rectify-recent-segment')
   if (lastState !== undefined) lastState.at = Date.now() - 31 * 60_000
   const third = memorySegment.text({ agent })
-  ok(third.includes('## 最近'), '间隔 ≥30 分钟且流水变化后再次注入「最近」')
+  ok(third.includes('最近想起来的：'), '间隔 ≥30 分钟且流水变化后再次注入「最近」')
 }
 
-console.log('\nP5 来源后缀 / trace 不进兜底：')
+console.log('\nP5 md 工作区隔离与检索出处（替代旧项目卡/trace 分级）：')
 {
-  const project = cardOf('project', [{ text: '项目进展：手机对话窗阶段三', kind: 'event', importance: 70 }])
-  const global = cardOf('global', [{ text: '关于主人的全局事实：喜欢嵌入式', kind: 'fact', importance: 70 }])
-  const out = memory.renderRecalledBlock(
-    [{ scope: 'project', card: project }, { scope: 'global', card: global }],
-    { config: memory.normalizeConfig({}), now: NOW, query: '项目进展' }
-  )
-  ok(out.includes('项目进展：手机对话窗阶段三（这个工作区）'), '项目卡条目带「（这个工作区）」来源后缀')
-  ok(out.includes('关于主人的全局事实：喜欢嵌入式'), '全局卡条目照常输出')
-
-  const traceCard = cardOf('global', [{
-    text: '只剩印象的碎片：某个很久以前的项目阶段',
-    kind: 'event',
-    importance: 30,
-    clarity: 'trace'
-  }])
-  const traceOut = memory.renderRecalledBlock([traceCard], { config: memory.normalizeConfig({}), now: NOW, query: '完全无关的查询' })
-  ok(!traceOut.includes('某个很久以前的项目阶段'), 'trace（只剩印象）不进兜底回填')
-  const hitOut = memory.renderRecalledBlock([traceCard], { config: memory.normalizeConfig({}), now: NOW, query: '很久以前的项目阶段' })
-  ok(hitOut.includes('好像有'), 'trace 命中相关区时仍可见')
+  const ws1 = join(sandbox, 'ws-rectify-p5-a')
+  const ws2 = join(sandbox, 'ws-rectify-p5-b')
+  mdMem.writeMemoryEntry({ cwd: ws1, topic: '项目', text: '项目进展：手机对话窗阶段三' })
+  mdMem.writeMemoryEntry({ cwd: ws2, topic: '个人', text: '关于主人的事实：喜欢嵌入式' })
+  eq(mdMem.readMemory(ws1, '项目进展').items.length, 1, 'ws1 能查到自己的项目条目')
+  eq(mdMem.readMemory(ws1, '喜欢嵌入式').items.length, 0, 'ws1 查不到 ws2 的条目')
+  eq(mdMem.readMemory(ws2, '喜欢嵌入式').items.length, 1, 'ws2 能查到自己的条目')
 }
 
 console.log('\nP6 目的段收紧：')
@@ -288,7 +242,7 @@ console.log('\nP6 目的段收紧：')
 
   mod.__resetForTest?.()
   store.saveConfig({ enabled: true, memoryEnabled: true, notesEnabled: false, purposeEnabled: true, moodEnabled: false, diaryEnabled: false, selfEnabled: false })
-  store.saveGlobalCard(cardOf('global', [{ text: '重复的长期约定', kind: 'promise', importance: 80 }]))
+  mdMem.writeMemoryEntry({ cwd: '', topic: '约定', text: '重复的长期约定' })
   const pst = store.purposeState()
   pst.goals = []
   pst.drives = { ...purpose.BASE_DRIVES }

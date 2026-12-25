@@ -41,7 +41,8 @@ function eq(actual, expected, name) {
 
 const paths = await import('../lib/paths.js')
 const store = await import('../lib/store.js')
-const memory = await import('../lib/memory.js')
+const mdMem = await import('../lib/md-memory.js')
+const memory = store
 const diary = await import('../lib/diary.js')
 const { registerMemoryTool } = await import('../lib/tool.js')
 const { registerApi, API_PREFIX } = await import('../lib/api.js')
@@ -204,11 +205,12 @@ console.log('\n③ P0-3 normalizeConfig 透传全部配置键')
   eq({}.polluted, undefined, '全局对象没被污染')
   ok(!('constructor' in poisoned) || poisoned.constructor === Object, 'constructor 没被透传成自定义值')
 
-  // 端到端：这是当初「改了配置不生效」的可观察现场
-  const onlyGlobal = store.cardsFor('D:/some/project', { projectMemoryEnabled: false })
-  eq(onlyGlobal.map((entry) => entry.scope), ['global'], '关掉项目记忆后 cardsFor 只返回全局卡')
-  const both = store.cardsFor('D:/some/project', { projectMemoryEnabled: true })
-  eq(both.map((entry) => entry.scope), ['global', 'project'], '打开时仍返回两张卡')
+  // md 记忆按工作区目录隔离（projectMemoryEnabled 仅作兼容键保留，不再切分全局/项目卡）
+  const ws1 = join(HOME, 's1-ws1')
+  const ws2 = join(HOME, 's1-ws2')
+  mdMem.writeMemoryEntry({ cwd: ws1, topic: '隔离', text: 's1 隔离标记条目甲' })
+  eq(mdMem.readMemory(ws1, 's1 隔离标记条目甲').items.length, 1, '项目目录关闭兼容开关不影响工作区读写')
+  eq(mdMem.readMemory(ws2, 's1 隔离标记条目甲').items.length, 0, '另一个工作区读不到')
 }
 
 // ---------------------------------------------------------------------------
@@ -219,22 +221,22 @@ console.log('\n④ P0-4 写盘失败：所有保存入口都不许报成功')
   ok(def !== null, 'soul_memory 工具注册成功')
 
   store.resetCaches()
+  const mdCwd = join(HOME, 's1-md-ws')
   const seed = [
     '树树在烟台大学读机器人工程，关键词青鸟',
     '树树准备蓝桥杯嵌入式赛道，关键词朱雀',
     '树树在做新能源小车，关键词玄武'
   ]
   for (const text of seed) {
-    const r = store.writeMemory({ scope: 'global', input: { text, source: 'test', isOwner: true, isPrivate: true } })
-    eq(r.ok, true, `对照组写入成功：${text.slice(0, 12)}…`)
+    eq(mdMem.writeMemoryEntry({ cwd: mdCwd, topic: '日常', text }).ok, true, '对照组写入成功：' + text.slice(0, 10))
   }
-  const cardFile = paths.globalMemoryPath()
-  const diskCount = () => JSON.parse(readFileSync(cardFile, 'utf8')).records.length
-  ok(diskCount() >= 3, `磁盘上确实有 3 条（实际 ${diskCount()}）`)
-  const ids = store.globalCard().records.map((record) => record.id)
+  const topicFile = join(mdCwd, 'memory-md', '日常.md')
+  const topicBefore = readFileSync(topicFile, 'utf8')
+  const entriesCount = () => mdMem.listMemoryEntries(mdCwd, { topic: '日常', limit: 50 }).length
 
-  // 故障注入：S3 给 tmp 名加了 randomUUID，原来「预建同名目录占住 tmp」的做法失效，
-  // 改用 paths 提供的测试钩子直接让 atomicWrite 返回失败，语义仍是「磁盘写不进去」。
+  // 在故障前造一个未登记进 _index.md 的新主题文件，确保 POST /maintain 一定会尝试写索引
+  writeFileSync(join(mdCwd, 'memory-md', '未登记.md'), '# 未登记\n\n- 一条待补进索引的指针内容\n', 'utf8')
+
   paths.__setAtomicWriteFailureForTest(() => ({ ok: false, error: '模拟磁盘满（测试注入）' }))
 
   const entries = []
@@ -244,49 +246,34 @@ console.log('\n④ P0-4 写盘失败：所有保存入口都不许报成功')
     entries.push(name)
   }
 
-  // 所有会写记忆卡的入口，一个都不许漏
-  const direct = store.saveGlobalCard(store.globalCard())
-  check('store.saveGlobalCard（底层）', direct, direct?.ok)
-  const viaStore = store.writeMemory({ scope: 'global', input: { text: '故障期间写的一条-甲', source: 'test' } })
-  check('store.writeMemory', viaStore, viaStore?.ok)
-  ok(String(viaStore.reason ?? '').includes('磁盘'), '失败原因说清楚了是磁盘写入')
-  const toolWrite = await def.execute({ action: 'write', text: '故障期间写的一条-乙' }, {})
-  check('soul_memory write', toolWrite, toolWrite?.ok)
-  const toolRecall = await def.execute({ action: 'recall', query: '青鸟' }, {})
-  check('soul_memory recall（刷新落盘）', toolRecall, toolRecall?.ok)
-  const toolPin = await def.execute({ action: 'pin', id: ids[0] }, {})
-  check('soul_memory pin', toolPin, toolPin?.ok)
-  const toolForget = await def.execute({ action: 'forget', id: ids[2] }, {})
-  check('soul_memory forget', toolForget, toolForget?.ok)
-  const apiWrite = await call('POST', '/memory', { action: 'write', text: '故障期间写的一条-丙' })
-  check('POST /memory', apiWrite, apiWrite.payload.ok)
+  const direct = mdMem.writeMemoryFile(mdCwd, '日常', topicBefore + '- 底层整篇覆盖写测试\n')
+  check('writeMemoryFile（底层）', direct, direct.ok)
+  const directEntry = mdMem.writeMemoryEntry({ cwd: mdCwd, topic: '日常', text: '故障期间写的一条-甲' })
+  check('mdMem.writeMemoryEntry', directEntry, directEntry.ok)
+  ok(String(directEntry.reason ?? '').includes('失败'), '失败原因说清楚了是写入失败')
+  const toolWrite = await def.execute({ action: 'write', topic: '日常', text: '故障期间写的一条-乙' }, { sessionId: 's1-test', cwd: mdCwd })
+  check('soul_memory write', toolWrite, toolWrite.ok)
+  const toolForget = await def.execute({ action: 'forget', text: '关键词玄武' }, { cwd: mdCwd })
+  // forget 的删除前改文件走 atomicWrite（归档 append 已成功，删原文失败也应如实报非 ok）
+  check('soul_memory forget（改文件落盘）', toolForget, toolForget.ok)
+  const apiWrite = await call('POST', '/memory', { cwd: mdCwd, action: 'write', text: '故障期间写的一条-丙' })
+  check('POST /memory', apiWrite, apiWrite.payload?.ok ?? false)
   ok(apiWrite.status !== 200, `POST /memory 回非 200（实际 ${apiWrite.status}）`)
 
-  // 强制让 maintain 真的产生一次写：把「上次衰减」推回很久以前
-  store.globalCard().lastDecayDate = '2020-01-01'
-  const report = store.maintain('', store.loadConfig())
-  ok(Array.isArray(report.errors) && report.errors.length > 0, 'store.maintain 的 report.errors 报出写盘失败')
-  entries.push('store.maintain')
-  // 上一轮维护已经把清晰度降到底了，光改 lastDecayDate 不会再产生写；
-  // 把一条记录拨回 forgotten，让这轮必然发生一次「恢复一档」的写入。
-  const apiCard = store.globalCard()
-  if (apiCard.records.length > 0) apiCard.records[0].clarity = 'forgotten'
-  apiCard.lastDecayDate = '2020-01-01'
-  const apiMaintain = await call('POST', '/maintain', {})
+  const apiSave = await call('POST', '/memory', { cwd: mdCwd, action: 'save', name: '日常', content: topicBefore + '\n- 网页保存测试\n' })
+  check('POST /memory save', apiSave, apiSave.payload?.ok ?? false)
+  const apiMaintain = await call('POST', '/maintain', { cwd: mdCwd })
   ok(apiMaintain.status !== 200, `POST /maintain 回非 200（实际 ${apiMaintain.status}）`)
   entries.push('POST /maintain')
-  eq(entries.length, 9, `清单覆盖 ${entries.length} 个保存入口（含底层）`)
+  ok(entries.length >= 7, '清单覆盖 ' + entries.length + ' 个 md 保存入口')
 
-  // 失败后不许「既不在盘也不在内存」：缓存必须保住这批改动
-  const cached = store.globalCard()
-  ok(cached.records.some((record) => record.text.includes('故障期间写的一条-甲')), '失败时缓存没被清空，改动仍可取回')
-  eq(diskCount(), 3, '磁盘仍是故障前的 3 条（没有半截写、也没有假装成功）')
+  eq(readFileSync(topicFile, 'utf8'), topicBefore, '故障期间主题文件原内容逐字节未变（没有半截写）')
+  eq(entriesCount(), 3, '条目数仍是故障前的 3 条')
 
-  // 恢复可写：同一条路必须重新成功，且把攒下的改动一起落盘
   paths.__setAtomicWriteFailureForTest(null)
-  const recovered = store.writeMemory({ scope: 'global', input: { text: '恢复后写的一条', source: 'test' } })
-  eq(recovered.ok, true, '恢复后 writeMemory 重新成功')
-  ok(diskCount() > 3, '恢复后新记录真的落盘了')
+  const recovered = mdMem.writeMemoryEntry({ cwd: mdCwd, topic: '日常', text: '恢复后写的一条' })
+  eq(recovered.ok, true, '恢复后 writeMemoryEntry 重新成功')
+  ok(entriesCount() > 3, '恢复后新记录真的落盘了')
 }
 
 // ---------------------------------------------------------------------------

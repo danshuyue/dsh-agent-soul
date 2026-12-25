@@ -21,7 +21,7 @@ import {
   satisfyDrives,
   summarize
 } from '../lib/purpose.js'
-import { addRecord, createCard, normalizeConfig } from '../lib/memory.js'
+import { normalizeConfig } from '../lib/store.js'
 
 let passed = 0
 let failed = 0
@@ -102,28 +102,25 @@ console.log('满足驱动：')
   ok(typeof unknown.curiosity === 'number', '未知维度不炸')
 }
 
-console.log('从记忆挖目标：')
+// mineGoals 纯函数仍保留导出以兼容外部引用，但运行时（segment-purpose）已不再调用它。
+console.log('mineGoals 纯函数兼容口径（运行时不再自动挖）：')
 {
   const now = Date.now()
-  const card = createCard('global')
-  addRecord(card, { text: '树树说下次一起把补历史功能补完，别忘了', isOwner: true, isPrivate: true, source: 'test' }, cfg, now)
-  addRecord(card, { text: 'USART 那个中断为什么一进 DMA 就卡住，还没搞清楚', isOwner: true, isPrivate: true, source: 'test' }, cfg, now)
-  addRecord(card, { text: '有点好奇 Rust 写嵌入式到底靠不靠谱', isOwner: true, isPrivate: true, source: 'test' }, cfg, now)
-  addRecord(card, { text: '今天天气不错，去操场跑了三公里', source: 'test' }, cfg, now)
-
-  const goals = mineGoals(card)
+  const mk = (id, text, extra = {}) => ({ id, text, createdAt: new Date(now).toISOString(), importance: 50, ...extra })
+  const records = [
+    mk('1', '树树说下次一起把补历史功能补完，别忘了', { isOwner: true }),
+    mk('2', 'USART 那个中断为什么一进 DMA 就卡住，还没搞清楚', { isOwner: true }),
+    mk('3', '有点好奇 Rust 写嵌入式到底靠不靠谱', { isOwner: true }),
+    mk('4', '今天天气不错，去操场跑了三公里')
+  ]
+  const goals = mineGoals({ records })
   ok(goals.length === 3, `挖到 3 个目标（实际 ${goals.length}）`)
   ok(goals.some((goal) => goal.kind === 'promise'), '答应的事被识别为 promise')
   ok(goals.some((goal) => goal.kind === 'question'), '疑问被识别为 question')
   ok(goals.some((goal) => goal.kind === 'curious'), '好奇被识别为 curious')
   ok(!goals.some((goal) => goal.text.includes('天气')), '普通闲聊不出目标')
   eq(goals[0].kind, 'promise', 'promise 权重最高排第一')
-
-  // 已遗忘的不算
-  const card2 = createCard('global')
-  const r = addRecord(card2, { text: '答应过的一件事，但已经忘得差不多了', source: 'test' }, cfg, now)
-  r.record.clarity = 'forgotten'
-  eq(mineGoals(card2).length, 0, '已遗忘的记忆不产生目标')
+  eq(mineGoals({ records: [mk('5', '答应过的一件事', { clarity: 'forgotten' })] }).length, 0, 'forgotten 标记的记录不产生目标')
 }
 
 console.log('目标增删：')
@@ -164,17 +161,17 @@ console.log('渲染：')
   addGoal(state, { text: '第四条不该出现', kind: 'curious', weight: 10 })
 
   const out = renderPurpose(state)
-  ok(out.includes('【你心里惦记的事】'), '有标题')
+  ok(out.includes('我心里惦记着几件事：'), '有第一人称标题')
   ok(out.includes('答应过的'), '标出了目标类型')
   ok(out.includes('补历史功能补完'), '内容在')
   ok(out.includes('搞明白 USART 为什么卡住'), '第二条目标也在')
   ok(!out.includes('试试 Rust 写嵌入式'), '只渲染前 2 条（2026-12-16 整改：3 → 2）')
   ok(!out.includes('第四条不该出现'), '超出上限的目标不出现')
   ok(out.length <= 200, `长度可控（${out.length} 字，上限 200）`)
-  ok(out.includes('不需要每轮都提'), '明确告诉模型别每轮都提（防复读）')
+  ok(!out.includes('不需要每轮都提'), '去掉了防复读的机器味说教')
 
   state.drives = { curiosity: 0.9, care: 0.2, share: 0.2, mastery: 0.2 }
-  ok(renderPurpose(state).includes('此刻状态'), '驱动高时带一句状态')
+  ok(renderPurpose(state).includes('此刻'), '驱动高时带一句状态')
 
   const long = createState()
   for (let i = 0; i < 6; i += 1) addGoal(long, { text: `很长的目标描述第 ${i} 条，用来测试长度上限是否真的生效`, kind: 'curious' })

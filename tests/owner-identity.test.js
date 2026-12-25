@@ -25,9 +25,8 @@ const HOME = mkdtempSync(join(tmpdir(), 'soul-owner-'))
 process.env.DSH_HOME = HOME
 
 const mood = await import('../lib/mood.js')
-const memory = await import('../lib/memory.js')
+const memory = { DEFAULTS: (await import('../lib/config-defaults.js')).DEFAULTS, normalizeConfig: (await import('../lib/store.js')).normalizeConfig }
 const store = await import('../lib/store.js')
-const refine = await import('../lib/refine.js')
 const { excerptFromConversations, todayKey } = await import('../lib/diary.js')
 const { diaryJsonlPath } = await import('../lib/paths.js')
 
@@ -173,11 +172,10 @@ console.log('旧配置迁移：')
 // --------------------------------------------------------------------------
 console.log('提炼与日记流水里的人称：')
 {
-  const bare = refine.buildRefineSystem({})
-  ok(!bare.includes('树树'), '提炼提示词不再写死「树树」')
-  ok(!bare.includes('主人'), '提炼提示词不再把关系写成「主人」')
-  ok(bare.includes('对方'), '没设名字时用中性的「对方」')
-  ok(refine.buildRefineSystem({ owner: '阿明' }).includes('阿明'), '设了名字就用名字')
+  const bareJudge = buildJudgeSystem({ self: '小糖', owner: '' })
+  ok(!bareJudge.includes('树树'), '心情判定提示词不再写死「树树」')
+  ok(bareJudge.includes('对方'), '没设名字时用中性的「对方」')
+  ok(buildJudgeSystem({ self: '小糖', owner: '阿明' }).includes('阿明'), '设了名字就用名字')
 
   // 摘录的兜底就是「从流水里取谁说了什么」—— 名字口径必须跟提示词一致
   const day = todayKey(Date.now())

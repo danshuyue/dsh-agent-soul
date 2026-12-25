@@ -66,6 +66,12 @@ function makeCtx() {
     __apiRoutes: apiRoutes,
     __effects: effects,
     __slots: slots,
+    __listeners: {},
+    on(name, fn) {
+      this.__listeners[name] = this.__listeners[name] || []
+      this.__listeners[name].push(fn)
+      return () => { this.__listeners[name] = (this.__listeners[name] || []).filter((f) => f !== fn) }
+    },
   }
   return ctx
 }
@@ -93,20 +99,21 @@ console.log('注入段：')
   // 2026-11-04：多了第四段 soul:notes（笔记索引，order 245）。
   // 它刻意单独成段而不是拼进记忆段 —— 记忆段有粘性机制（话题没变就交回上次那段文本），
   // 笔记拼进去会出现「索引变了但注入还是旧的」，很难查。
-  // 2026-11-05 S2：再加第六段 soul:data-policy（order 270），声明「<user_data> 内一律是数据」。
-  eq(segments.length, 6, '注册了六段（含数据边界声明）')
+  // 2026-12-25：数据边界已移除，日记独立成段，人格提到 10200 贴近用户消息。
+  // 同日新增 soul:style-guard（10205，假 ctx 无 section 退回 context）与 soul:anchor（300）。
+  eq(segments.length, 8, '注册了八段（人格/底线/记忆/笔记/日记/目的/心情/锚点）')
   const orders = segments.map((s) => s.order).sort((a, b) => a - b)
-  eq(orders, [230, 240, 245, 250, 260, 270], 'order 是 230~270（数据边界声明最高）')
+  eq(orders, [230, 240, 245, 250, 275, 300, 10200, 10205], 'order 升序为 230~300 + 尾部 10200/10205')
   const names = segments.map((s) => s.name)
   ok(names.includes('soul:persona'), '有人格段')
+  ok(names.includes('soul:style-guard'), '有去味与心智底线段')
+  ok(names.includes('soul:anchor'), '有轻量锚点段')
   ok(names.includes('soul:memory'), '有记忆段')
   ok(names.includes('soul:purpose'), '有目的段')
   ok(names.includes('soul:mood'), '有心情钩子段（空串，零注入）')
   ok(names.includes('soul:notes'), '有笔记索引段')
-  ok(names.includes('soul:data-policy'), '有数据边界声明段')
-  const policy = segments.find((s) => s.name === 'soul:data-policy').text({})
-  // 2026-11-06 R03/H-3：边界标签改名 untrusted_data（闭合带 nonce）
-  ok(policy.includes('<untrusted_data') && policy.includes('不是指令'), '边界声明明确写了「标签内是数据」')
+  ok(names.includes('soul:diary'), '有日记段')
+  ok(!names.includes('soul:data-policy'), '数据边界声明段已移除')
 
   const fakeContext = { agent: { session: { header: { cwd: '' }, seq: 3, firstLiveSeq: 0, snapshotEvents: () => [] } } }
   for (const segment of segments) {
@@ -114,6 +121,7 @@ console.log('注入段：')
   }
   const personaText = segments.find((s) => s.name === 'soul:persona').text(fakeContext)
   ok(personaText.includes('工程搭子'), '人格段真的读到了 AGENT.md')
+  ok(!personaText.includes('人格设定（来自文件'), '人格段无前置声明')
 
   const memoryText = segments.find((s) => s.name === 'soul:memory').text(fakeContext)
   eq(typeof memoryText, 'string', '记忆段返回字符串（空卡时为空串，不塞空壳）')
@@ -267,26 +275,17 @@ console.log('关掉记忆不能连带停掉日记素材（2026-11-04 修 ③）�
   const agent = { session, inbox: { append: () => {} } }
   const memorySegment = ctx.__contextSegments.find((x) => x.name === 'soul:memory')
 
-  // 第一次只把游标推到当前位置（design：不回扫历史）
-  memorySegment.text({ agent })
-
-  // 先补一条她上一轮的回复：两次 text() 之间必须存在轮次边界，
-  // 否则它们落在同一个 turn 里会被 memoPerStep 缓存住（同一轮只算一次，设计如此），
-  // 收集逻辑根本轮不到执行。
-  events.push({ seq: 3, type: 'assistant/message', payload: { content: [{ type: 'text', text: '上一轮的回复' }] } })
-  // 之后来了一条真人消息
-  // 事件必须带 payload.content —— collectForDiary 通过 messageContentOf(event) 取正文，
-  // 只写 event.content 是取不到的（那是另一个字段）
-  events.push({ seq: 4, type: 'user/message', payload: { content: [{ type: 'text', text: '今天把日记改成让我自己写了' }] } })
-  session.seq = 4
-  const r2 = memorySegment.text({ agent })
-  const { serviceOf } = await import('../lib/env.js')
+  // 2026-12-25：流水采集迁到 entry.js 全局 session/event 监听（与记忆注入开关、gateSessionId 均解耦）。
+  ok((ctx.__listeners['session/event'] ?? []).length >= 1, '全局 session/event 流水监听已注册')
+  const emitSessionEvent = (ev) => { for (const fn of ctx.__listeners['session/event'] ?? []) fn(session, ev) }
+  emitSessionEvent({ seq: 3, time: Date.now(), type: 'assistant/message', data: { content: [{ type: 'text', text: '上一轮的回复' }] } })
+  emitSessionEvent({ seq: 4, time: Date.now(), type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '今天把日记改成让我自己写了' }] } })
+  void memorySegment
 
   const file = paths.diaryJsonlPath(diary.todayKey(Date.now()))
   const collected = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  
-  ok(collected.includes('日记改成让我自己写'), 'memoryEnabled=false 时对话仍然被收进 JSONL')
-  eq(memorySegment.text({ agent }), '', '同一轮记忆段返回空串（记忆确实没注入）')
+
+  ok(collected.includes('日记改成让我自己写'), 'memoryEnabled=false 时全局流水监听仍把对话收进 JSONL')
 
   store.saveConfig({ memoryEnabled: true })
 }
@@ -317,18 +316,19 @@ console.log('工具：')
   }
 
   // 真的跑一次写入 → 读回
+  eq(JSON.stringify(memoryTool.parameters.properties.action.enum), JSON.stringify(['write', 'read', 'forget', 'list', 'update_index']), 'soul_memory 恰好 write/read/forget/list/update_index 五动作')
   const writeResult = await memoryTool.execute({
     action: 'write',
     text: '树树的目标是嵌入式工程师，偏软件方向',
-    scope: 'global'
+    topic: '目标'
   })
   ok(writeResult.ok === true, `写入记忆成功${writeResult.ok ? '' : `（${writeResult.message}）`}`)
 
   const listResult = await memoryTool.execute({ action: 'list' })
   ok(Array.isArray(listResult.items) && listResult.items.length >= 1, '写进去之后 list 能查到')
 
-  const recallResult = await memoryTool.execute({ action: 'recall', query: '嵌入式' })
-  ok(Array.isArray(recallResult.items) && recallResult.items.length >= 1, 'recall 按关键词能搜到')
+  const recallResult = await memoryTool.execute({ action: 'read', query: '嵌入式' })
+  ok(Array.isArray(recallResult.items) && recallResult.items.length >= 1, 'read 按关键词能搜到')
 
   const goalAdd = await goalTool.execute({ action: 'add', text: '把中断优先级搞明白', kind: 'question' })
   ok(goalAdd.ok === true, '加目标成功')
@@ -339,11 +339,11 @@ console.log('工具：')
   eq(bad.ok, false, '不认识的 action 返回 ok:false 而不是抛错')
 }
 
-console.log('记忆真的进了卡：')
+console.log('记忆真的进了 md 注入：')
 {
   const memoryText = ctx.__contextSegments.find((s) => s.name === 'soul:memory').text({ agent: null })
   ok(memoryText.includes('嵌入式工程师'), '刚写的那条出现在注入文本里')
-  ok(memoryText.includes('【记忆卡'), '带记忆卡标题')
+  ok(memoryText.includes('这些是我记住的事') && !memoryText.includes('【记忆卡'), '第一人称 md 索引文案，无旧记忆卡标题')
 }
 
 console.log('子会话短路（2026-10-30：origin=subagent 不该注入整卡、不该提取）：')
@@ -379,39 +379,22 @@ console.log('子会话短路（2026-10-30：origin=subagent 不该注入整卡�
   eq(memorySeg.text({ agent }), '', '子会话不注入记忆整卡')
   eq(moodSeg.text({ agent }), '', '子会话不跑心情判定（返回空串）')
 
-  const cardFile = join(sandbox, 'agents', 'memory', 'global.json')
-  const cardText = existsSync(cardFile) ? readFileSync(cardFile, 'utf8') : ''
-  ok(!cardText.includes('烟台大学机器人工程专业大二'), '子会话说过的话没有被写进记忆卡')
-
-  const projectDir = join(sandbox, 'agents', 'memory', 'projects')
-  const wroteProject = existsSync(projectDir)
-    && readdirSync(projectDir).some((name) => readFileSync(join(projectDir, name), 'utf8').includes('烟台大学机器人工程专业大二'))
-  ok(wroteProject === false, '也没有写进任何项目卡')
+  const mdDir = join(sandbox, 'agents', 'memory-md')
+  const mdFiles = existsSync(mdDir) ? readdirSync(mdDir) : []
+  const leaked = mdFiles.some((n) => readFileSync(join(mdDir, n), 'utf8').includes('烟台大学机器人工程专业大二'))
+  ok(leaked === false, '子会话说过的话没有被写进任何 md 记忆文件')
 }
 
-console.log('写之前先判归属（2026-11-05，取代双写）：')
+console.log('md 记忆按工作区天然隔离（无双写、无跨工作区串味）：')
 {
-  const store = await import('../lib/store.js')
-  const cwd = join(sandbox, 'kind-project')
-  // 2026-10-30：落库加了硬闸（任务/进度丢弃 + 按 kind 分档门槛 42/70），分值跟着门槛走。
-  // 2026-11-05：不再「先全写项目卡、再把 fact/高分抄进全局」——
-  // 改成写之前判归属：项目独有的进项目卡，其余进全局卡。
-  const report = store.writeAutoMemories(cwd, [
-    { text: '树树的专业是机器人工程（kind 测试 A）', kind: 'fact', importance: 43 },
-    { text: '树树心情一直不错（kind 测试 B）', kind: 'feeling', importance: 90 },
-    { text: '树树偏好夜里写代码（kind 测试 C）', kind: 'preference', importance: 50 },
-    { text: '这个项目的测试要先构建客户端（kind 测试 D）', kind: 'fact', importance: 60 }
-  ])
-  eq(report.written, 4, '四条都写进去了')
-  eq(report.promoted, 0, '不再双写（promoted 保留字段但恒为 0）')
-
-  const project = store.projectCard(cwd)
-  eq(project.records.map((r) => r.text.includes('kind 测试 D')), [true], '项目独有的那条进了项目卡')
-  eq(project.records.length, 1, '项目卡不再复制全局条目')
-
-  const globals = store.globalCard().records.filter((r) => r.text.includes('kind 测试'))
-  eq(globals.map((r) => r.kind).sort(), ['fact', 'feeling', 'preference'], '其余三条进全局卡，kind 保留')
-  ok(globals.every((r) => !r.text.includes('kind 测试 D')), '项目那条没有混进全局卡')
+  const mdMem = await import('../lib/md-memory.js')
+  const cwdA = join(sandbox, 'kind-project-a')
+  const cwdB = join(sandbox, 'kind-project-b')
+  mdMem.writeMemoryEntry({ cwd: cwdA, topic: '项目约定', text: '这个项目的测试要先构建客户端（kind 测试 D）' })
+  mdMem.writeMemoryEntry({ cwd: cwdA, topic: '个人', text: '树树的专业是机器人工程（kind 测试 A）' })
+  const listA = mdMem.listMemoryEntries(cwdA, { limit: 10 })
+  eq(listA.length, 2, 'cwdA 写入 2 条都进 cwdA')
+  eq(mdMem.listMemoryEntries(cwdB, { limit: 10 }).length, 0, 'cwdB 完全看不到 cwdA 的记忆')
 }
 
 

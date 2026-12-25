@@ -32,12 +32,8 @@ process.env.DSH_HOME = HOME
 // S2 起接口要带会话令牌；测试用固定令牌模式，避免依赖 /session 的 bootstrap。
 process.env.DSH_SOUL_API_TOKEN = 'soul-write-fail-test-token-padded-to-32-'
 
-const {
-  collectCandidates,
-  commitIngestBatch,
-  failIngestBatch
-} = await import('../lib/extract.js')
-const { createCard, saveCard } = await import('../lib/memory.js')
+const mdMem = await import('../lib/md-memory.js')
+const pathsMod = await import('../lib/paths.js')
 const { LOG_FILE, __resetNoteThrottleForTest, noteThrottled } = await import('../lib/env.js')
 const { registerApi, API_PREFIX } = await import('../lib/api.js')
 const { globalPersonaPath } = await import('../lib/paths.js')
@@ -73,65 +69,43 @@ const logText = () => {
 }
 
 // ---------------------------------------------------------------------------
-console.log('① 写卡失败：游标不推进，下一轮重试能补上')
+console.log('① md 写盘失败：返回 ok:false、原文件不变，恢复后重试成功')
 {
-  const events = []
-  const agent = makeAgent(events, 'session-retry-001')
-  collectCandidates(agent, { limit: 12 }) // 第一次只见会话：只初始化游标
+  const cwd = join(HOME, 'ws-retry')
+  eq(mdMem.writeMemoryEntry({ cwd, topic: '学业', text: '树树是烟台大学机器人工程专业大二学生' }).ok, true, '故障前写入成功')
 
-  events.push(realEvent(1, '树树是烟台大学机器人工程专业大二学生'))
-  const first = collectCandidates(agent, { limit: 12 })
-  eq(first.candidates.length, 1, '扫到一条值得记的')
-  ok(first.batch !== null, '这一批带着 batch（游标推进交给调用方）')
+  pathsMod.__setAtomicWriteFailureForTest(() => ({ ok: false, error: '磁盘满（测试注入）' }))
+  const failedWrite = mdMem.writeMemoryEntry({ cwd, topic: '学业', text: '故障期间想记的一句话' })
+  eq(failedWrite.ok, false, 'writeMemoryEntry 写盘失败回 ok:false（不是静默成功）')
+  ok(String(failedWrite.reason ?? '').includes('失败') || String(failedWrite.reason ?? '').includes('磁盘'), '失败原因带回来了')
+  eq(mdMem.readMemory(cwd, '故障期间想记').items.length, 0, '失败的那条没有落进文件')
+  eq(mdMem.readMemory(cwd, '烟台大学').items.length, 1, '原有条目完好未损坏')
+  pathsMod.__setAtomicWriteFailureForTest(null)
 
-  const outcome = failIngestBatch(first.batch, 'global.json 被设成只读')
-  eq(outcome.retry, true, '第一次失败：只重试，不放弃')
-  eq(outcome.count, 1, '失败次数 1')
-
-  const retry = collectCandidates(agent, { limit: 12 })
-  eq(retry.candidates.length, 1, '游标没推进 → 下一轮还能扫到同一批（这就是重试）')
-  eq(retry.candidates[0]?.text, first.candidates[0]?.text, '重试到的还是同一条')
-  eq(retry.from, first.from, '扫描起点也没变')
-
-  // 这一次"写成功了"
-  eq(commitIngestBatch(retry.batch), true, '写成功后结账')
-  const after = collectCandidates(agent, { limit: 12 })
-  eq(after.candidates.length, 0, '写成功之后才推进游标：同一批不会重复记')
-
-  // 落盘这一层真的会把失败报上来吗 —— ingestRaw 的判断全靠它
-  const broken = saveCard(join(HOME, 'no-such-dir', 'card.json'), createCard('global'))
-  eq(broken?.ok, false, 'saveCard 写盘失败回 ok:false（不是静默回一份卡）')
-  ok(typeof broken?.error === 'string' && broken.error !== '', '失败原因也带回来了')
+  const retryWrite = mdMem.writeMemoryEntry({ cwd, topic: '学业', text: '故障期间想记的一句话' })
+  eq(retryWrite.ok, true, '恢复可写后重试同一条能成功')
+  eq(mdMem.readMemory(cwd, '故障期间想记').items.length, 1, '重试后只落了一条（同文本幂等去重）')
 }
 
 // ---------------------------------------------------------------------------
-console.log('\n② 连续失败 3 次：放弃这一批并推进游标（不然永久坏目标会把每轮都卡住）')
+console.log('\n② forget 归档写不进去时：绝不删原条目，归档恢复后再删')
 {
-  const events = []
-  const agent = makeAgent(events, 'session-giveup-001')
-  collectCandidates(agent, { limit: 12 })
+  const cwd = join(HOME, 'ws-forget-safe')
+  mdMem.writeMemoryEntry({ cwd, topic: '雷点', text: '树树不喜欢别人替他做决定' })
+  const archiveFile = join(cwd, 'memory-md', `_archive-${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}.jsonl`)
+  mkdirSync(archiveFile, { recursive: true }) // 同名目录占住归档路径 → appendFileSync 必败
 
-  events.push(realEvent(1, '树树的目标是当嵌入式工程师，偏软件方向'))
-  const outcomes = []
-  for (let i = 1; i <= 3; i += 1) {
-    const round = collectCandidates(agent, { limit: 12 })
-    eq(round.candidates.length, 1, `第 ${i} 次重试仍能扫到这一批`)
-    outcomes.push(failIngestBatch(round.batch, '磁盘满'))
-  }
-  eq(outcomes[0].givenUp, false, '第 1 次不放弃')
-  eq(outcomes[1].givenUp, false, '第 2 次不放弃')
-  eq(outcomes[2].givenUp, true, '第 3 次放弃')
-  eq(outcomes[2].count, 3, '放弃时的失败计数是 3')
+  const blocked = mdMem.forgetMemory({ cwd, text: '不喜欢别人替他做决定' })
+  eq(blocked.ok, false, '归档失败时 forget 返回 ok:false')
+  eq(blocked.error, 'archive-failed', '错误码标明 archive-failed')
+  eq(mdMem.readMemory(cwd, '替他做决定').items.length, 1, '原条目一个字都没删！')
 
-  const afterGiveUp = collectCandidates(agent, { limit: 12 })
-  eq(afterGiveUp.candidates.length, 0, '放弃后游标已推进：这个会话不会再卡在这一批上')
-  ok(logText().includes('放弃这一批'), '放弃这件事写了日志（数据真的丢了，必须留痕）')
-
-  // 放弃之后新事件照常能被提取（会话没有因此静音）
-  events.push(realEvent(2, '树树打算明年参加蓝桥杯嵌入式赛道'))
-  const nextRound = collectCandidates(agent, { limit: 12 })
-  eq(nextRound.candidates.length, 1, '放弃只丢那一批，后面的新消息照常提取')
-  commitIngestBatch(nextRound.batch)
+  rmSync(archiveFile, { recursive: true, force: true })
+  const freed = mdMem.forgetMemory({ cwd, text: '不喜欢别人替他做决定' })
+  eq(freed.ok, true, '归档恢复后 forget 成功')
+  eq(mdMem.readMemory(cwd, '替他做决定').items.length, 0, '归档成功后原条目才被移除')
+  ok(existsSync(archiveFile), '归档 JSONL 文件真的存在')
+  void realEvent; void makeAgent
 }
 
 // ---------------------------------------------------------------------------

@@ -103,8 +103,10 @@ console.log('③ 接线：真实插件装起来，逐段喂含 {{user}} 的数�
   writeFileSync(paths.globalPersonaPath(), `# 你是谁\n\n我是 ${POISON} 的搭子。\n`, 'utf8')
   // 笔记
   notesMod.writeNote({ title: '带模板变量的笔记', content: `笔记里写着 ${POISON}` })
-  // 记忆卡
-  store.saveGlobalCard(moodMod ? { version: 1, records: [{ id: 'r1', text: `记忆里写着 ${POISON}`, importance: 90, createdAt: Date.now(), updatedAt: Date.now() }] } : {})
+  // md 记忆（cwd='' 对应默认 agents 目录下的 memory-md）
+  const mdMem = await imp('md-memory.js')
+  mdMem.writeMemoryEntry({ cwd: '', topic: '日常', text: `记忆里写着 ${POISON}` })
+  void moodMod
   // 今天流水
   mkdirSync(join(sandbox, 'agents', 'diary', 'conversations'), { recursive: true })
   const today = diaryMod.todayKey(Date.now())

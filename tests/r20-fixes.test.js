@@ -44,7 +44,7 @@ const { handleGetState, handlePostConfig } = system
 const middleware = await imp('http/middleware.js')
 const { shouldAllowApiRequest } = middleware
 const { CONFIG_FILE } = await imp('state/cache.js')
-const memory = await imp('memory.js')
+const memory = { normalizeConfig: (await imp('store.js')).normalizeConfig, DEFAULTS: (await imp('config-defaults.js')).DEFAULTS }
 const store = await imp('store.js')
 
 // 在 DSH_HOME 的**父目录**放一份机密 AGENT.md —— 修复前 `?cwd=<HOME>/..` 能读到它
@@ -155,13 +155,12 @@ console.log('批次 B 回归 · H7 / H4 / M5 / M20')
   // 这条回归没有对象了。留个空段会变成恒真断言，所以整段去掉。
 }
 {
-  // H7：纯英文单词查询能召回（原来 minHits=2 全滤掉）
-  const cfg = memory.normalizeConfig({})
-  const card = memory.createCard('global')
-  memory.addRecord(card, { text: '树树的 STM32 开发板用的是 NUCLEO-F401RE，Keil 版本是 5.36', kind: 'fact', importance: 80 }, cfg, Date.now())
-  const render = await imp('memory/render.js')
-  const r = render.renderRecallOnly([card], { query: 'STM32', config: cfg })
-  ok(String(r.text).includes('STM32'), 'H7 英文单词查询命中「想起来了」通道')
+  // H7：纯英文单词查询能命中 md 记忆检索
+  const mdMem = await imp('md-memory.js')
+  const cwd = join(sandbox, 'ws-h7-md')
+  mdMem.writeMemoryEntry({ cwd, topic: '开发环境', text: '树树的 STM32 开发板用的是 NUCLEO-F401RE，Keil 版本是 5.36' })
+  const r = mdMem.readMemory(cwd, 'STM32')
+  ok(String(r.text).includes('STM32'), 'H7 英文单词查询命中 md 记忆检索')
 }
 {
   // H4：老配置（无 ownerName 键、无 moodOwnerName）→ 兜底空串，不代填作者昵称
@@ -179,13 +178,6 @@ console.log('批次 B 回归 · H7 / H4 / M5 / M20')
   const entries = ['2026-11-01', '2026-11-05', '2026-11-10'].map((k) => ({ name: `${k}.jsonl`, bytes: 100 }))
   const plan = retention.planConversationPrune(entries, { today: '2026-11-10', keepDays: 3, maxBytes: 0 })
   eq(plan.toDelete.map((d) => d.name), ['2026-11-01.jsonl', '2026-11-05.jsonl'], 'M5 窗口外文件被正确列入删除（本地日历口径）')
-}
-{
-  // M20：缺 createdAt 的记录按 updatedAt/lastSeenAt 兜底 → 会被正常衰减
-  const scoring = await imp('memory/scoring.js')
-  const old = Date.now() - 90 * 24 * 60 * 60 * 1000
-  const verdict = scoring.targetClarity({ text: '一条很久以前的记录', importance: 10, updatedAt: new Date(old).toISOString() }, {}, Date.now())
-  eq(verdict, 'forgotten', 'M20 缺 createdAt（updatedAt=90 天前）→ 判遗忘（原来被当成刚记的永不衰减）')
 }
 
 // ---------------------------------------------------------------------------

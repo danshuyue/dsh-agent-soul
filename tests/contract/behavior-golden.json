@@ -1,15 +1,16 @@
 {
-  "hash": "e36361bee12404a6027b670735bde26d59d0c20db66d5fe476f7780492a23c8e",
-  "length": 2287,
+  "hash": "32c285ef7deb922e6040413865e0c02d5bb9319feaa1a77bae3b078e833ff756",
+  "length": 2674,
   "cases": [
     "composeExcerpt",
-    "decay",
+    "maintainedIndex",
     "moodDigestEmpty",
-    "recall",
-    "renderCard",
-    "renderCardCapped",
-    "renderRecallOnly",
-    "renderRecalledBlock",
-    "status"
+    "purposeDrives",
+    "readByKeyword",
+    "redactSample",
+    "relatedLines",
+    "renderIndexBlock",
+    "renderIndexCapped",
+    "signatureChangedByHandEdit"
   ]
 }
